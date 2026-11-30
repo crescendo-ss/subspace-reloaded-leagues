@@ -154,6 +154,25 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .account-chip:hover { border-color: var(--line-strong); background: var(--raised); color: var(--ink); }
 .account-initial { display: grid; place-items: center; flex: none; width: 28px; height: 28px; background: var(--ink); color: var(--on-ink); font: 700 13px/1 var(--font-display); }
 .account-chip strong { overflow: hidden; max-width: 11rem; font: 600 14px/18px var(--font-text); text-overflow: ellipsis; white-space: nowrap; }
+.player-notifications { margin-right: var(--space-2); }
+.notification-toggle { min-width: var(--control-height); padding-inline: var(--space-1); gap: 2px; border: 0; border-radius: var(--radius-sm); color: var(--ink-soft); }
+.notification-toggle:hover, .notification-toggle[aria-expanded="true"], .notification-toggle:has(.notification-count) { background: none; color: var(--signal-bright); }
+.notification-count { transform: translateY(-.35em); font: 700 12px/1 var(--font-text); font-variant-numeric: tabular-nums; }
+.site-header-inner { position: relative; }
+.notification-panel { position: absolute; z-index: 7; top: calc(100% + 6px); right: var(--gutter); width: min(25rem, calc(100% - 2 * var(--gutter))); max-height: min(34rem, 75vh); overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--deck); box-shadow: 0 12px 32px rgba(0, 0, 0, .75); }
+.notification-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--raised); }
+.notification-head h2 { font-size: 17px; }
+.notification-head button { padding: 0 var(--space-2); }
+.notification-panel ul { padding: 0; list-style: none; }
+.notification-panel li { display: grid; gap: var(--space-1); padding: var(--space-4); border-bottom: 1px solid var(--line); }
+.notification-panel li:last-child { border-bottom: 0; }
+.notification-panel li p { margin: 0; }
+.notification-context, .notification-empty { color: var(--ink-soft); font-size: 14px; }
+.notification-panel > p { margin: var(--space-4); }
+.notification-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.deadline { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); color: var(--ink-soft); font-size: 14px; }
+.deadline [role="timer"] { color: var(--signal-bright); font-weight: 650; font-variant-numeric: tabular-nums; }
+.draft-date, .request-deadline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .shell { width: 100%; max-width: 83rem; min-width: 0; margin-inline: auto; padding: clamp(var(--space-5), 3vw, 40px) var(--gutter) var(--space-8); }
 .shell:focus { outline: none; }
 .pick-board :is(th, td) a { color: inherit; font-weight: inherit; }
@@ -223,6 +242,27 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .hero .lead { max-width: 40ch; color: var(--ink); font: 400 17px/26px var(--font-text); }
 .hero :is(.button, .form-grid, .arrow-link) { margin: var(--space-2) 0 0; }
 .hero a:not(.button, .season-line a) { color: var(--signal-bright); }
+.signup-hero { min-height: 345px; }
+.league-home > .signup-hero { margin-bottom: var(--space-5); }
+.signup-hero::before { background: linear-gradient(90deg, #040508 0%, rgba(4, 5, 8, .92) 36%, rgba(4, 5, 8, .26) 78%), linear-gradient(0deg, rgba(4, 5, 8, .72), transparent 65%); }
+.signup-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 16px; }
+.signup-status span { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); color: var(--ink); background: var(--raised); font-size: 14px; font-weight: 650; }
+.signup-status span[data-open="true"] { border-color: var(--signal); background: var(--signal-deep); color: var(--signal-bright); }
+.signup-status a { text-decoration: underline; text-underline-offset: .2em; }
+.signup-status strong { font-variant-numeric: tabular-nums; }
+.signup-hero [data-command="withdraw"] button { border-color: var(--ink-dim); background: var(--deck); color: var(--ink); }
+.signup-hero [data-command="withdraw"] button:hover { border-color: var(--ink); background: var(--raised); }
+.signup-roster { margin-bottom: var(--space-5); scroll-margin-top: calc(var(--offset) + var(--space-4)); }
+.signup-roster .panel { margin-bottom: 0; }
+.signup-roster .name-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--space-2) var(--space-5); }
+.signup-roster .name-list li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); }
+.signup-roster .name-list a { font-size: 1.1875rem; font-weight: 600; line-height: 1.35; }
+.title-trophy { display: inline-flex; align-items: center; color: var(--gold); vertical-align: middle; }
+.title-trophy .icon { width: 16px; height: 16px; }
+.player-titles { display: grid; gap: var(--space-4); padding: 0; list-style: none; }
+.player-titles h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.player-titles h3 small { color: var(--ink-soft); font: 500 14px/20px var(--font-text); }
+.player-titles ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-1); padding: 0; list-style: none; }
 
 /* Filters: a row of tabs */
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
@@ -335,7 +375,6 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .sign-up-buttons .notice { flex-basis: 100%; }
 /* On a league's card the button stands clear of the line above it, which says what it signs you up for */
 .season-card-body .sign-up-buttons { margin: var(--space-4) 0 var(--space-1); }
-.sign-up-note, .hero .sign-up-note { max-width: 46ch; margin: 0; color: var(--ink-dim); font: 400 13px/18px var(--font-text); }
 .hero .sign-up { margin-top: var(--space-2); }
 .hero .sign-up :is(.button, .form-grid, form, button) { margin: 0; }
 .sign-in-prompt .sign-up { flex: none; }
@@ -560,6 +599,8 @@ tr.outside .form-guide { opacity: .7; }
 .season-card h2 .icon { width: 18px; height: 18px; margin-left: var(--space-2); vertical-align: -2px; color: var(--ink-dim); transition: transform .12s; }
 .season-card h2 a:hover .icon { color: inherit; transform: translateX(4px); }
 .season-progress { margin: 0; color: var(--ink-soft); }
+.season-progress p { margin: var(--space-1) 0; }
+.season-progress strong { color: var(--ink); }
 .season-card .timeline-track { margin: var(--space-1) 0 var(--space-3); }
 .season-card .timeline-track i[data-state="current"] { background: linear-gradient(90deg, var(--signal) var(--fill), var(--line) var(--fill)); }
 .season-card nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
@@ -967,6 +1008,7 @@ pre { max-width: 100%; overflow: auto; padding: var(--space-4); border-radius: v
   .account-chip strong { display: none; }
   .hero { min-height: 0; padding: var(--space-5) var(--space-4); }
   .hero::before { background: linear-gradient(180deg, var(--scrim), rgba(0, 0, 0, 0.92)); }
+  .signup-hero::before { background: linear-gradient(130deg, rgba(4, 5, 8, .94), rgba(4, 5, 8, .82)); }
   .form-grid { flex-direction: column; align-items: stretch; }
   .form-grid button { align-self: flex-start; }
   th, td { padding: var(--space-3) var(--space-2); }

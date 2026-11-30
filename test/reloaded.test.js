@@ -86,6 +86,40 @@ test('timeouts retry the same booking; a mutually approved no-show retry gets a 
   assert.equal((await read()).matches[0].attempts[0].state, 'no_show');
   assert.equal((await store.read(s.id)).matches[0].attempts.length, 2);
 });
+test('play-now requests expire in five minutes and book or reschedule only on the other captain’s acceptance', async (t) => {
+  const { read, s, store, pilots, command, attempt, sync, wire } = await league(t);
+  const offer = async () => (await read()).matches[0].proposal;
+  await assert.rejects(command(pilots[2], 'proposeNow'), /captain/);
+  await command(pilots[0], 'proposeNow');
+  const first = await offer();
+  assert.equal(Date.parse(first.expiresAt) - Date.parse(first.opensAt), 5 * 60_000);
+  assert.equal(await attempt(), undefined);
+  assert.equal((await store.unreadAnnouncements(pilots[1].id))[0].date, first.expiresAt);
+  assert.deepEqual(await store.unreadAnnouncements(pilots[0].id), []);
+  await assert.rejects(command(pilots[0], 'decide', { proposal: first.id, decision: 'accept' }), /opposing captain/);
+  await assert.rejects(command(pilots[1], 'proposeNow'), /already pending/);
+  await store.edit(s.id, async (live, tx) => {
+    const expired = new Date(Date.now() - 1000).toISOString();
+    live.matches[0].proposal.expiresAt = expired;
+    await tx('UPDATE announcements SET expires_at=$1 WHERE season_id=$2', [expired, s.id]);
+  });
+  assert.deepEqual(await store.unreadAnnouncements(pilots[1].id), []);
+  await assert.rejects(command(pilots[1], 'decide', { proposal: first.id, decision: 'accept' }), /expired/);
+  await command(pilots[0], 'proposeNow');
+
+  const acceptedAfter = Date.now();
+  await command(pilots[1], 'decide', { proposal: (await offer()).id, decision: 'accept' });
+  assert.deepEqual(await store.unreadAnnouncements(pilots[1].id), []);
+  const booking = (await attempt()).booking;
+  assert.ok(Date.parse(booking.opensAt) >= acceptedAfter);
+  assert.equal(Date.parse(booking.startsBy) - Date.parse(booking.opensAt), 30 * 60_000);
+  await sync(() => wire());
+  await command(pilots[1], 'proposeNow');
+  await command(pilots[0], 'decide', { proposal: (await offer()).id, decision: 'accept' });
+  const rescheduled = await attempt();
+  assert.equal(rescheduled.externalId, booking.externalId);
+  assert.ok(rescheduled.windowJob);
+});
 test('signed results are idempotent, survive renamed pilots, and operator rulings take precedence', async (t) => {
   const { s, op, store, read, agree, wire, sync, event, command } = await league(t);
   await agree();

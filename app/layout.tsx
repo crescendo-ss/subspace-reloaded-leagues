@@ -10,6 +10,7 @@ import { Ticker } from '@/components/ticker';
 import { tickerItems } from '@/components/ticker-items';
 import { inLeague } from '@/src/auth';
 import { waitingOn } from '@/src/waiting';
+import { PlayerNotifications } from '@/components/player-notifications';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -32,8 +33,12 @@ export default async function Layout({ children }: { children: ReactNode }) {
   const wordmark = config.name.match(/^(.+?)(\.[a-z]{2,})$/i) ?? config.name.match(/^(.+)(\s+league)$/i);
   const store = await database();
   // Each league's current season feeds the navigation's links and the activity ticker
+  const [notifications, catalog] = await Promise.all([
+    actor ? store.unreadAnnouncements(actor.id) : [],
+    store.leagues(),
+  ]);
   const leagues = await Promise.all(
-    (await store.leagues()).map(async (league) => {
+    catalog.map(async (league) => {
       const current = await store.currentSeasonSlug(league.id);
       const season = current ? await store.read(current, league.id) : null;
       const scoped = inLeague(actor, league);
@@ -78,6 +83,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
               </Link>
               <LeagueNav leagues={nav} />
               <div className="account">
+                {actor && <PlayerNotifications key={actor.id} initial={notifications} />}
                 <AccountLink name={actor?.name} id={actor?.id} demo={config.demo} leagues={nav} />
               </div>
             </div>

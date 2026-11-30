@@ -12,11 +12,11 @@ export const seasonCommands = [
   'addSquad', 'renameSquad', 'removeSquad', 'reassignCaptain', 'assign', 'form', 'setFormation', 'clearSquads', 'setSquads',
   'drawOrder', 'moveSquad', 'salary', 'salaries', 'importRosters', 'importSeason', 'importStats',
   // The draft
-  'draft', 'endDraft', 'undoPick', 'reopenDraft', 'clockOut', 'pick', 'nominate', 'bid', 'passBid', 'skipTurn',
+  'setDraftDate', 'draft', 'endDraft', 'undoPick', 'reopenDraft', 'clockOut', 'pick', 'nominate', 'bid', 'passBid', 'skipTurn',
   // Rosters once squads exist
   'kick', 'offer', 'trade',
   // The season
-  'schedule', 'playoffSpots', 'playoffs', 'propose', 'decide', 'sync', 'abandon', 'correctMetric', 'rule',
+  'schedule', 'playoffSpots', 'playoffs', 'propose', 'proposeNow', 'decide', 'sync', 'abandon', 'correctMetric', 'rule',
 ] as const;
 export type SeasonCommand = (typeof seasonCommands)[number];
 // While a live draft runs, the pool and the rosters belong to it

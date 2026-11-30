@@ -69,22 +69,26 @@ export function CommandForm({
   );
 }
 
-export function CheckInTime() {
+export function CheckInTime({ iso, label = 'Opens at' }: { iso?: string | null; label?: string }) {
   const [local, setLocal] = useState(false),
-    [offset, setOffset] = useState(0);
+    [edit, setEdit] = useState<{ iso?: string | null; offset: number }>();
   useEffect(() => setLocal(true), []);
+  const date = iso ? new Date(iso) : null;
+  const existingOffset = date && local ? date.getTimezoneOffset() : 0;
   return (
     <>
       <label>
-        Opens at ({local ? 'your local time' : 'UTC'})
+        {label} ({local ? 'your local time' : 'UTC'})
         <input
+          key={String(local) + iso}
           type="datetime-local"
           required
           name="opensAt"
-          onChange={(e) => setOffset(new Date(e.target.value).getTimezoneOffset() || 0)}
+          defaultValue={date ? new Date(date.getTime() - existingOffset * 60000).toISOString().slice(0, 16) : undefined}
+          onChange={(e) => setEdit({ iso, offset: new Date(e.target.value).getTimezoneOffset() || 0 })}
         />
       </label>
-      <input type="hidden" name="utcOffset" value={offset} />
+      <input type="hidden" name="utcOffset" value={edit && edit.iso === iso ? edit.offset : existingOffset} />
     </>
   );
 }
@@ -111,6 +115,36 @@ export function LocalTime({ iso, weekday = false, dateOnly = false }: { iso?: st
       })
     : date.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
   return <time dateTime={iso}>{value}</time>;
+}
+
+function useTimeLeft(iso: string) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [iso]);
+  return now === null ? null : Math.ceil((Date.parse(iso) - now) / 1000);
+}
+
+export function Deadline({ iso, expired }: { iso: string; expired: string }) {
+  const left = useTimeLeft(iso);
+  const days = Math.floor((left ?? 0) / 86400);
+  const hours = Math.floor((left ?? 0) / 3600) % 24;
+  const minutes = Math.floor((left ?? 0) / 60) % 60;
+  const seconds = String((left ?? 0) % 60).padStart(2, '0');
+  return (
+    <span className="deadline">
+      <LocalTime iso={iso} weekday />
+      {left !== null && <span role="timer">{left <= 0 ? expired : days ? days + 'd ' + hours + 'h ' + minutes + 'm' : hours ? hours + 'h ' + minutes + 'm' : minutes + ':' + seconds}</span>}
+    </span>
+  );
+}
+
+export function BeforeDeadline({ iso, children, fallback }: { iso: string; children: ReactNode; fallback: ReactNode }) {
+  const left = useTimeLeft(iso);
+  return left !== null && left <= 0 ? fallback : children;
 }
 // A running countdown to a check-in window, with the exact local time under it. It ticks each second
 // in the browser; the page as first served shows only the time, so the two always agree.

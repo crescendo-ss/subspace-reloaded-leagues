@@ -117,7 +117,7 @@ export default async function Review(props: LeaguePage) {
           <div>
             <strong>Sign-ups for {s.name} are open</strong>
           </div>
-          <SignUp s={s} next={base} quiet={!!actor?.operator} signedIn={!!actor} />
+          <SignUp s={s} next={base} quiet={!!actor?.operator} />
         </aside>
       ) : null}
       {s.matches.length > 0 && (

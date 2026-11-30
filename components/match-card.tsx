@@ -59,7 +59,7 @@ export function hasConfirmedTime(m: CardMatch) {
   return !m.result && !m.proposal && isActive(attempt);
 }
 export function checkInTime(m: CardMatch) {
-  if (m.proposal) return m.proposal.opensAt;
+  if (m.proposal && !m.proposal.expiresAt) return m.proposal.opensAt;
   const attempt = m.attempts.at(-1);
   if (isActive(attempt))
     return attempt.opensAt;
@@ -120,18 +120,18 @@ export function MatchCard({ season, match, variant = 'scoreboard', context }: {
       {feature ? (
         <span className="feature-body">
           {faceoff}
-          <CheckInCountdown iso={when!} proposed={!!match.proposal} />
+          <CheckInCountdown iso={when!} proposed={!!match.proposal && !match.proposal.expiresAt} />
         </span>
       ) : faceoff}
       <span className="match-footer">
         {feature && variant !== 'detail' && <span className="card-time">Match details</span>}
         {variant !== 'detail' && !feature && !match.result && when && (
           <span className="card-time"><Icon name="calendar" />
-            <span><small>{match.proposal ? 'Proposed check-in' : 'Check-in'}</small><LocalTime iso={when} /></span>
+            <span><small>{match.proposal && !match.proposal.expiresAt ? 'Proposed check-in' : 'Check-in'}</small><LocalTime iso={when} /></span>
           </span>
         )}
         {!match.result && !when && state.key === 'upcoming' && variant !== 'detail' && (
-          <span className="card-time">Awaiting scheduling</span>
+          <span className="card-time">{match.proposal?.expiresAt ? 'Request to play now' : 'Awaiting scheduling'}</span>
         )}
         {match.result && !match.score && <span className="card-time">{match.forfeit ? 'No game played' : 'Score unavailable'}</span>}
         {match.result && (
@@ -164,7 +164,7 @@ export function MatchRow({ season, match, context }: { season: CardSeason; match
       {/* What stands between this match and being played: a state worth naming, its time, or no time yet */}
       <span className="match-row-time">
         {state.key !== 'upcoming' && <span className="match-state" data-tone={state.tone}>{state.label}</span>}
-        {match.proposal ? <>Proposed <LocalTime iso={match.proposal.opensAt} /></> : when ? <LocalTime iso={when} /> : state.key === 'upcoming' ? 'Awaiting scheduling' : null}
+        {match.proposal?.expiresAt ? 'Request to play now' : match.proposal ? <>Proposed <LocalTime iso={match.proposal.opensAt} /></> : when ? <LocalTime iso={when} /> : state.key === 'upcoming' ? 'Awaiting scheduling' : null}
       </span>
       <span className="card-arrow" aria-hidden="true"><Icon name="arrow" /></span>
     </Link>
@@ -216,7 +216,7 @@ export function ResultRow({ season, match, context, game }: {
         ) : (
           <>
             {state.key !== 'upcoming' && <span className="match-state" data-tone={state.tone}>{state.label}</span>}
-            {match.proposal ? <><span className="match-state">Proposed</span><LocalTime iso={match.proposal.opensAt} /></> : when ? <LocalTime iso={when} /> : state.key === 'upcoming' ? 'Awaiting scheduling' : null}
+            {match.proposal?.expiresAt ? 'Request to play now' : match.proposal ? <><span className="match-state">Proposed</span><LocalTime iso={match.proposal.opensAt} /></> : when ? <LocalTime iso={when} /> : state.key === 'upcoming' ? 'Awaiting scheduling' : null}
           </>
         )}
       </span>

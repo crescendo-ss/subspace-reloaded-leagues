@@ -7,6 +7,7 @@ const paths = {
   crown: <path d="M4 18h16M5 15 3.5 7l5 4L12 5l3.5 6 5-4L19 15z" />,
   menu: <path d="M3 6h18M3 12h18M3 18h18"/>,
   close: <path d="m5 5 14 14M19 5 5 19"/>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" /></>,
   arrow: <><path d="M4 12h15m-6-6 6 6-6 6" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4m8-4v4" /></>,
   squad: <><path d="m12 3 8 4v6c0 3-4 6-8 8-4-2-8-5-8-8V7z" /><path d="m8 12 4-3 4 3" /></>,

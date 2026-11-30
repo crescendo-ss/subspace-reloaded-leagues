@@ -16,7 +16,8 @@ import {
   SignInPrompt,
   squad,
 } from '@/components/league';
-import { LocalTime, CheckInTime } from '@/components/interactive';
+import { BeforeDeadline, CheckInTime, Deadline, LiveRevision, LocalTime } from '@/components/interactive';
+import { canReschedule, quickCheckInMinutes, quickRequestMinutes, retryable } from '@/src/attempts';
 import { formatStat, matchGroups, statValue } from '@/src/stats';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(
@@ -40,9 +41,9 @@ export default async function MatchPage(props: LeaguePage) {
   if (!m) notFound();
   const a = m.attempts.at(-1),
     mine = s.squads.find((t) => t.captain === actor?.id && [m.home, m.away].includes(t.id));
-  const retry =
-    a &&
-    (['cancelled', 'no_show'].includes(a.state) || ['abandoned', 'cancelled'].includes(a.resolution ?? ''));
+  const retry = retryable(a);
+  const offer = m.proposal;
+  const canPropose = mine && !s.over && !m.result && canReschedule(a && { ...a, windowJob: a.pendingWindow });
   const home = squad(s, m.home).name,
     away = squad(s, m.away).name,
     fields = { match: m.id };
@@ -82,8 +83,15 @@ export default async function MatchPage(props: LeaguePage) {
       ))}
     </nav>
   );
+  const requestNow = canPropose && (
+    <Section title="Play this match now">
+      <p>The opposing captain has {quickRequestMinutes} minutes to accept. Check-in opens as soon as the zone confirms.</p>
+      <Command s={s} command="proposeNow" fields={fields} label="Request to play now" weight="primary" />
+    </Section>
+  );
   return (
     <>
+      {mine && !s.over && !m.result && <LiveRevision season={s.id} revision={s.revision} every={5000} />}
       <header className="page-head">
         <h1>
           <Link className="plain-link" href={s.base + '/squads/' + squad(s, m.home).slug}>{home}</Link> <span>vs</span>{' '}
@@ -104,7 +112,7 @@ export default async function MatchPage(props: LeaguePage) {
             ) : a ? (
               <div><dt>Check-in</dt><dd><LocalTime iso={a.opensAt} /> – <LocalTime iso={a.startsBy} /></dd></div>
             ) : (
-              <div><dt>Check-in</dt><dd>{m.proposal ? 'A time has been proposed' : 'The captains have yet to agree on a time'}</dd></div>
+              <div><dt>Check-in</dt><dd>{offer?.expiresAt ? 'Awaiting captain’s response' : offer ? 'A time has been proposed' : 'The captains have yet to agree on a time'}</dd></div>
             )}
             {seconds !== null && seconds >= 0 && <div><dt>Duration</dt><dd>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</dd></div>}
             {m.forfeit ? (
@@ -127,68 +135,70 @@ export default async function MatchPage(props: LeaguePage) {
           The captains of {home} and {away} propose and accept check-in times here once signed in.
         </SignInPrompt>
       )}
-      {m.proposal && (
-        <Section title="Proposed check-in">
-          <p>
-            {squad(s, m.proposal.by).name} proposed <LocalTime iso={m.proposal.opensAt} /> –{' '}
-            <LocalTime iso={m.proposal.startsBy} />.
-          </p>
-          {mine && !m.result && mine.id !== m.proposal.by ? (
-            <div className="actions">
-              <Command
-                s={s}
-                command="decide"
-                fields={{ ...fields, proposal: m.proposal.id, decision: 'accept' }}
-                label="Accept time"
-                weight="primary"
-              />
-              <Command
-                s={s}
-                command="decide"
-                fields={{ ...fields, proposal: m.proposal.id, decision: 'decline' }}
-                label="Decline time"
-              />
-            </div>
-          ) : (
-            <p className="muted">
-              Waiting for {squad(s, m.proposal.by === m.home ? m.away : m.home).name} to respond.
-            </p>
-          )}
-        </Section>
-      )}
+      {offer ? (
+        <BeforeDeadline iso={offer.expiresAt ?? offer.opensAt} fallback={<>{offer.expiresAt && <p className="notice">The request to play now expired.</p>}{requestNow}</>}>
+          <Section title={offer.expiresAt ? 'Request to play now' : 'Proposed check-in'}>
+            {offer.expiresAt ? (
+              <>
+                <p>{squad(s, offer.by).name} is ready to play. Accept to open a {quickCheckInMinutes}-minute check-in window.</p>
+                <p className="request-deadline"><strong>Respond by</strong> <Deadline iso={offer.expiresAt} expired="Request expired" /></p>
+              </>
+            ) : (
+              <p>{squad(s, offer.by).name} proposed <LocalTime iso={offer.opensAt} /> – <LocalTime iso={offer.startsBy} />.</p>
+            )}
+            {mine && !s.over && !m.result && mine.id !== offer.by ? (
+              <div className="actions">
+                <Command
+                  s={s}
+                  command="decide"
+                  fields={{ ...fields, proposal: offer.id, decision: 'accept' }}
+                  label={offer.expiresAt ? 'Accept and open check-in' : 'Accept time'}
+                  weight="primary"
+                />
+                <Command
+                  s={s}
+                  command="decide"
+                  fields={{ ...fields, proposal: offer.id, decision: 'decline' }}
+                  label={offer.expiresAt ? 'Decline request' : 'Decline time'}
+                />
+              </div>
+            ) : (
+              <p className="muted">
+                Waiting for {squad(s, offer.by === m.home ? m.away : m.home).name} to respond.
+              </p>
+            )}
+          </Section>
+          {!offer.expiresAt && requestNow}
+        </BeforeDeadline>
+      ) : requestNow}
       {a?.error && <p className="notice error">{a.error}</p>}
       {a?.pendingWindow && <p className="notice">Updating the check-in time.</p>}
-      {mine && !m.result && (
-        <>
-          {(!a || retry || ['booked', 'refused'].includes(a.state)) && !a?.pendingWindow && (
-            <Disclosure
-              open={!a && !m.proposal}
-              title={
-                retry
-                  ? 'Schedule a retry'
-                  : m.proposal || a
-                    ? 'Propose a different time'
-                    : 'Schedule this match'
-              }
-            >
-              <p>
-                Each squad needs at least {s.minPerTeam} {s.minPerTeam === 1 ? 'pilot' : 'pilots'} at
-                check-in.
-              </p>
-              <Command s={s} command="propose" label="Propose time" fields={fields} weight="primary">
-                <CheckInTime />
-                <Field
-                  type="number"
-                  name="minutes"
-                  label="Window length (minutes)"
-                  min={1}
-                  max={1440}
-                  defaultValue={30}
-                />
-              </Command>
-            </Disclosure>
-          )}
-        </>
+      {canPropose && (
+        <Disclosure
+          title={
+            retry
+              ? 'Schedule a retry'
+              : offer || a
+                ? 'Propose a different time'
+                : 'Schedule for later'
+          }
+        >
+          <p>
+            Each squad needs at least {s.minPerTeam} {s.minPerTeam === 1 ? 'pilot' : 'pilots'} at
+            check-in.
+          </p>
+          <Command s={s} command="propose" label="Propose time" fields={fields} weight="primary">
+            <CheckInTime />
+            <Field
+              type="number"
+              name="minutes"
+              label="Window length (minutes)"
+              min={1}
+              max={1440}
+              defaultValue={30}
+            />
+          </Command>
+        </Disclosure>
       )}
       {m.result && m.result.players.length > 0 && (
         <>

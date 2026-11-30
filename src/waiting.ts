@@ -1,4 +1,4 @@
-import { retryable } from './attempts.ts';
+import { activeProposal, retryable } from './attempts.ts';
 import type { Actor } from './types.ts';
 
 // What is waiting on the person signed in, in one season: for a captain, a proposed time to answer, a match
@@ -18,7 +18,7 @@ type Watched = {
     round: number;
     series: string | null;
     result: unknown;
-    proposal: { by: string } | null;
+    proposal: { by: string; opensAt: string; expiresAt?: string } | null;
     attempts: { state: string; resolution?: string | null; needsReview?: boolean }[];
   }[];
 };
@@ -37,8 +37,9 @@ export function waitingOn(s: Watched, actor: Pick<Actor, 'id' | 'operator'> | nu
       const a = m.attempts.at(-1);
       // The same test the server applies before it accepts a new time
       const fellThrough = retryable(a);
-      if (m.proposal && m.proposal.by !== mine.id) out.push({ key: 'answer-' + m.id, text: other + ' proposed a time for your match', path: page(m) });
-      else if (!m.proposal && (!a || fellThrough) && !needsTime) {
+      const offer = activeProposal(m.proposal);
+      if (offer && offer.by !== mine.id) out.push({ key: 'answer-' + m.id, text: other + (offer.expiresAt ? ' wants to play your match now' : ' proposed a time for your match'), path: page(m) });
+      else if (!offer && (!a || fellThrough) && !needsTime) {
         needsTime = true;
         out.push({ key: 'time-' + m.id, text: 'Your match with ' + other + (fellThrough ? ' needs a new time' : ' needs a time'), path: page(m) });
       }

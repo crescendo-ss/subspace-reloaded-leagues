@@ -2,18 +2,20 @@ import { methodOf } from '@/src/formation';
 import Link from 'next/link';
 import { loadLeagueHome } from '@/app/data';
 import { jsonLd, leagueMetadata } from '@/app/seo';
-import { configuration } from '@/src/runtime';
+import { configuration, database } from '@/src/runtime';
 import { CaptainInterest, LeagueRuleRows, MatchRows, Panel, Rankings, SignUp, WaitingPanel, seriesLabel, squad } from '@/components/league';
 import { checkInTime, hasConfirmedTime, isUpcoming, MatchCard } from '@/components/match-card';
 import { Icon } from '@/components/symbols';
 import { SeasonTimeline } from '@/components/season-timeline';
+import { Deadline } from '@/components/interactive';
+import { Trophy } from '@/components/trophy';
 
 export const generateMetadata = ({ params }: { params: Promise<{ league: string }> }) =>
   leagueMetadata(params, '', ({ league }) => league.name, ({ league, season }) =>
     league.name + (league.tagline ? ', a ' + league.tagline : '') + ' on ' + configuration().name + ', the Subspace league coordinator' +
     (season ? '. ' + season.name + ': schedule, standings, squads, draft and playoffs.' : '.'));
 export default async function LeagueHome({ params }: { params: Promise<{ league: string }> }) {
-  const { season: s, actor, league, demo } = await loadLeagueHome(params);
+  const { season: s, actor, league, seasons } = await loadLeagueHome(params);
   const settings = actor?.admin && <Link href={'/' + league.slug + '/manage'}>League settings</Link>;
   if (!s) return (
     <div className="league-home">
@@ -54,6 +56,12 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
     </header>
   );
   const signedUp = Object.entries(s.players);
+  const showSignups = preseason && !s.draft;
+  const priorSeason = seasons.find((_, index) => seasons[index - 1]?.id === s.id);
+  const [priorTitle] = showSignups && signedUp.length && priorSeason
+    ? await (await database()).championships(priorSeason.id)
+    : [];
+  const returningChampions = new Set(priorTitle?.roster);
   // The last few results, newest first, to sit beside what is coming
   const ended = (m: (typeof s.matches)[number]) => m.attempts.at(-1)?.endedAt ?? m.result?.recordedAt ?? '';
   const latest = s.matches.filter((m) => m.result).sort((a, b) => ended(b).localeCompare(ended(a)) || b.number - a.number).slice(0, 4);
@@ -71,19 +79,29 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
         })}
       />
       {preseason ? (
-        <section className="season-entry hero">
+        <section className="season-entry hero signup-hero">
           <img src="/images/hero.webp" alt="" fetchPriority="high" />
           {seasonLine}
-          <h1>{s.draft ? 'Draft in progress' : enlisted ? 'You’re signed up' : registrationOpen ? 'Season sign-up' : 'Registration closed'}</h1>
+          <h1>{s.draft ? 'Draft in progress' : enlisted ? 'You’re signed up' : registrationOpen ? 'Sign up for ' + s.name : 'Registration closed'}</h1>
+          {showSignups && (
+            <div className="signup-status">
+              <span data-open={registrationOpen}>{registrationOpen ? 'Sign-ups open' : 'Sign-ups closed'}</span>
+              <a href="#signed-up"><strong>{signedUp.length}</strong> signed up</a>
+            </div>
+          )}
+          {showSignups && !s.draftFinished && s.draftAt && (
+            <div className="draft-date">
+              <Link href={base + '/draft'}>Draft starts</Link>
+              <Deadline iso={s.draftAt} expired="Waiting for the draft to open" />
+            </div>
+          )}
           {s.draft ? <Link className="button primary" href={base + '/draft'}>Open draft room</Link>
             : enlisted ? <>
               <CaptainInterest s={s} pilot={actor!.id} />
-              <Link className="arrow-link" href={base}>Season overview <Icon name="arrow" /></Link>
+              <Link className="arrow-link" href={base}>Season overview</Link>
             </>
-            : registrationOpen ? <>
-              <p className="lead">Sign up to play in {s.name}.</p>
-              <SignUp s={s} next={'/' + league.slug} signedIn={!!actor} />
-            </> : <p className="lead">The match schedule hasn’t been set yet.</p>}
+            : registrationOpen ? <SignUp s={s} next={'/' + league.slug} />
+            : <p className="lead">The match schedule hasn’t been set yet.</p>}
         </section>
       ) : s.champion ? (
         <section className="season-entry hero">
@@ -117,22 +135,30 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
           <div>
             <strong>Sign-ups for {s.name} are still open</strong>
           </div>
-          <SignUp s={s} next={'/' + league.slug} signedIn={!!actor} />
+          <SignUp s={s} next={'/' + league.slug} />
         </aside>
       )}
       <SeasonTimeline s={s} />
-      {/* Before the schedule exists the page says who is in and what they are signing up for */}
-      {preseason && !s.draft && (
-        <div className="panel-pair">
-          <Panel framed title={<>Signed up<small>{signedUp.length} {signedUp.length === 1 ? 'pilot' : 'pilots'}{s.volunteers?.length ? ', ' + s.volunteers.length + ' willing to captain' : ''}</small></>}>
+      {showSignups && (
+        <section id="signed-up" className="signup-roster" aria-labelledby="signup-roster-title">
+          <Panel framed title={<><span id="signup-roster-title">Signed-up pilots</span>{!!s.volunteers?.length && <small>{s.volunteers.length} willing to captain</small>}</>}>
             {signedUp.length ? (
               <ul className="name-list">
-                {signedUp.map(([id, name]) => <li key={id}><Link href={'/' + league.slug + '/pilots/' + id}>{name}</Link></li>)}
+                {signedUp.map(([id, name]) => (
+                  <li key={id}>
+                    <Link href={'/' + league.slug + '/pilots/' + id}>{name}</Link>
+                    {priorTitle && returningChampions.has(Number(id)) && <Trophy label={'Champion · ' + priorTitle.name} />}
+                  </li>
+                ))}
               </ul>
             ) : (
               <p className="muted">No one has signed up yet.</p>
             )}
           </Panel>
+        </section>
+      )}
+      {showSignups && (
+        <>
           <Panel framed title="Format" action={<Link href={base + '/playoffs#rules'}>Season rules <Icon name="arrow" /></Link>}>
             <dl className="facts">
               <div><dt>Match</dt><dd>{s.minPerTeam} v {s.minPerTeam}, squads of at least {s.minPerTeam}</dd></div>
@@ -143,13 +169,12 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
               <div><dt>Trades</dt><dd>Allowed, one pilot for one pilot, {s.reviewTrades ? 'with an operator’s approval' : 'when both captains agree'}</dd></div>
             </dl>
           </Panel>
-        </div>
-      )}
-      {/* A league's own rules are read before signing up: eligibility above all */}
-      {preseason && !s.draft && !!s.rules?.length && (
-        <Panel framed title="League rules" action={<Link href={base + '/playoffs#rules'}>All season rules <Icon name="arrow" /></Link>}>
-          <dl className="rules"><LeagueRuleRows rules={s.rules} /></dl>
-        </Panel>
+          {!!s.rules?.length && (
+            <Panel framed title="League rules" action={<Link href={base + '/playoffs#rules'}>All season rules <Icon name="arrow" /></Link>}>
+              <dl className="rules"><LeagueRuleRows rules={s.rules} /></dl>
+            </Panel>
+          )}
+        </>
       )}
       <div className="home-layout">
         {!preseason && !s.over && (

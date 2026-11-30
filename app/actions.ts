@@ -4,11 +4,18 @@ import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { viewer } from './data';
 import { deleteLeague, execute, finishSignUp, newLeague, newSeason, setOperator, signUp, signUpIntent, updateLeague } from '@/src/service';
-import { configuration } from '@/src/runtime';
+import { configuration, database } from '@/src/runtime';
 import { cookieOptions, demoSession, endSession, intentCookie, sessionCookie } from '@/src/auth';
 import { need } from '@/src/league';
 
 export type FormResult = { message: string; error?: boolean };
+export async function markAnnouncementRead(id: string) {
+  const actor = await viewer();
+  if (!actor || typeof id !== 'string' || id.length !== 36) return false;
+  await (await database()).readAnnouncement(actor.id, id);
+  return true;
+}
+
 export async function submitCommand(
   command: string,
   seasonId: string,
@@ -76,13 +83,15 @@ export async function submitCommand(
       await signUp(actor, seasonId, captain);
       redirect(next);
     }
-    if (command === 'propose') {
+    if (command === 'propose' || (command === 'setDraftDate' && fields.opensAt !== '')) {
       const utc = Date.parse(fields.opensAt + 'Z') + Number(fields.utcOffset ?? 0) * 60000;
       need(Number.isFinite(utc), 'Choose a valid check-in time.');
       fields.opensAt = new Date(utc).toISOString();
     }
     await execute(actor, seasonId, revision, command, fields);
     refresh();
+    if (command === 'proposeNow') return { message: 'Request sent to the opposing captain.' };
+    if (command === 'setDraftDate') return { message: fields.opensAt ? 'Draft date saved.' : 'Draft date cleared.' };
     return { message: command === 'enlist' ? 'You are signed up.' : command === 'importSeason' ? 'Season imported.' : command === 'importStats' ? 'Statistics updated.' : 'League updated.' };
   } catch (error) {
     if (error instanceof Error && 'status' in error) {

@@ -6,6 +6,7 @@ import { SignUp } from '@/components/league';
 import { seasonStages } from '@/components/season-timeline';
 import { configuration } from '@/src/runtime';
 import { jsonLd } from './seo';
+import { Deadline } from '@/components/interactive';
 
 export const metadata = { alternates: { canonical: '/' } };
 
@@ -49,9 +50,16 @@ export default async function Leagues() {
                 <p className="eyebrow">{league.tagline || 'League'}</p>
                 <h2><Link href={home}>{league.name}<Icon name="arrow" /></Link></h2>
                 {season && stage ? (
-                  <p className="season-progress">
-                    {season.name} · {season.champion ? 'Champion: ' + stage.detail : season.closed ? 'Closed' : stage.label + ', ' + stage.detail.split(' · ')[0].toLowerCase()}
-                  </p>
+                  <div className="season-progress">
+                    <p>{season.name}</p>
+                    <p><strong>{season.closed ? 'Season closed' : stage.label}</strong>
+                      {!season.closed && <> · {stage.detail}</>}
+                      {season.canSignUp && stage.key !== 'signups' && <> · Sign-ups open · {Object.keys(season.players).length} signed up</>}
+                    </p>
+                    {season.draftAt && !season.over && !season.draft && !season.draftFinished && !season.matches.length && (
+                      <p className="draft-date"><strong>Draft starts</strong> <Deadline iso={season.draftAt} expired="Waiting for the draft to open" /></p>
+                    )}
+                  </div>
                 ) : (
                   <p className="season-progress">No season announced yet</p>
                 )}
@@ -60,7 +68,7 @@ export default async function Leagues() {
                   actor && Object.hasOwn(season.players, actor.id)
                     ? !season.matches.length && <p className="season-progress">You’re signed up. <Link href={home}>See who else is in</Link></p>
                     // The page's own lead says signing in comes first; a season under way offers sign-up quietly
-                    : <SignUp s={season} next={home} signedIn={!!actor} note={false} quiet={season.matches.length > 0} />
+                    : <SignUp s={season} next={home} quiet={season.matches.length > 0} />
                 )}
                 <nav aria-label={league.name}>
                   {season && season.matches.length > 0 && <Link href={season.base + '/schedule'}>Schedule</Link>}

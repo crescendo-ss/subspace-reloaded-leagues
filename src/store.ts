@@ -10,12 +10,13 @@ import pg from 'pg';
 import { invariant, need } from './league.ts';
 import { resourceState, updateVersions } from './revisions.ts';
 import { assignSeasonUrls, availableSlug } from './urls.ts';
+import { announcementChanges, type PlayerAnnouncement } from './announcements.ts';
 
 // Addresses are /league/season/page, so these names are taken by the site and by each league's own pages.
 export const reservedLeagueSlugs = ['account', 'api', 'auth', 'leagues', 'seasons', 'webhooks', 'images', 'fonts', 'new'];
 export const reservedSeasonSlugs = ['new', 'seasons', 'manage', 'champions', 'pilots'];
 // Raised when the tables or the store's own functions change, so a development server reopens its connection
-export const storeVersion = 4;
+export const storeVersion = 6;
 
 // Postgres returns 64-bit integers as text. Profile IDs and millisecond times are well within a JS number.
 pg.types.setTypeParser(20, Number);
@@ -23,6 +24,21 @@ pg.types.setTypeParser(20, Number);
 type Rows = Record<string, any>[];
 // Runs one statement, inside a transaction when it was handed out by one
 export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Rows; rowCount: number }>;
+
+const announcementTable = `
+  CREATE TABLE IF NOT EXISTS announcements(
+    id TEXT PRIMARY KEY,
+    season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+    event_key TEXT NOT NULL,
+    player BIGINT NOT NULL,
+    content JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    expires_at TIMESTAMPTZ,
+    read_at TIMESTAMPTZ,
+    UNIQUE(season_id, event_key, player)
+  );
+  CREATE INDEX IF NOT EXISTS announcements_unread ON announcements(player, created_at DESC) WHERE read_at IS NULL;
+`;
 
 const tables = `
   CREATE TABLE IF NOT EXISTS leagues(
@@ -67,6 +83,7 @@ const tables = `
   CREATE INDEX IF NOT EXISTS match_stats_match ON match_stats(season_id, match_id);
   CREATE INDEX IF NOT EXISTS match_stats_player ON match_stats(player);
   CREATE INDEX IF NOT EXISTS match_stats_league ON match_stats(league);
+  ${announcementTable}
 `;
 
 // Changes to a database that already exists, in order. `tables` always describes the newest shape, so a new
@@ -78,6 +95,7 @@ export const migrations: string[] = [
      ADD COLUMN IF NOT EXISTS name TEXT GENERATED ALWAYS AS (data ->> 'name') STORED,
      ADD COLUMN IF NOT EXISTS finished BOOLEAN GENERATED ALWAYS AS ((data ->> 'champion') IS NOT NULL OR coalesce((data ->> 'closed')::boolean, false)) STORED,
      ADD COLUMN IF NOT EXISTS started BOOLEAN GENERATED ALWAYS AS (json_array_length(data -> 'matches') > 0) STORED`,
+  announcementTable,
 ];
 
 function attempts(s: Season) {
@@ -102,6 +120,10 @@ function statRows(m: Match) {
 // What a match contributes to the statistics table, as text, so a change to it can be noticed
 const stats = (s: Season) =>
   new Map(s.matches.filter((m) => m.result).map((m) => [m.id, JSON.stringify([m.result!.recordedAt, !!m.series, statRows(m)])]));
+
+function championRoster(s: Season) {
+  return s.champion ? s.squads.find((squad) => squad.id === s.champion)?.roster.slice() : undefined;
+}
 
 export async function openStore(
   url: string,
@@ -300,7 +322,7 @@ export async function openStore(
         const slug = availableSlug(s.name, 'season', (value) => reservedSeasonSlugs.includes(value) || taken.has(value));
         assignSeasonUrls(s);
         const { revision: _revision, resourceVersions: _versions, slug: _slug, ...data } = s as StoredSeason;
-        await tx('INSERT INTO seasons(id,data) VALUES($1,$2)', [s.id, JSON.stringify({ ...data, slug })]);
+        await tx('INSERT INTO seasons(id,data) VALUES($1,$2)', [s.id, JSON.stringify({ ...data, slug, championRoster: championRoster(s) })]);
         await index(tx, s, new Map(), new Map());
         return slug;
       });
@@ -314,10 +336,14 @@ export async function openStore(
         // As stored, to tell afterwards whether anything changed
         const original = JSON.stringify(row.data);
         const s = stored(row);
+        const champion = s.champion;
+        const winningRoster = s.championRoster ?? championRoster(s);
         const before = resourceState(s),
           originalAttempts = attempts(s),
           originalStats = stats(s);
         const requestedBump = (await fn(s, tx)) !== false;
+        // A release or trade after the final cannot transfer a title to a different pilot.
+        s.championRoster = champion === s.champion ? winningRoster : championRoster(s);
         assignSeasonUrls(s);
         const changedVersions = updateVersions(before, s);
         const bump = requestedBump || !!changedVersions;
@@ -326,10 +352,56 @@ export async function openStore(
           data.resourceVersions = changedVersions ??
             s.resourceVersions ?? { baseline: revision, changed: {} };
         await index(tx, s, originalAttempts, originalStats);
+        if (bump) {
+          const { add, remove, withdrawn } = announcementChanges(JSON.parse(original), s);
+          if (remove.length) await tx('DELETE FROM announcements WHERE season_id=$1 AND event_key=ANY($2)', [s.id, remove]);
+          if (withdrawn.length) await tx("DELETE FROM announcements WHERE season_id=$1 AND event_key='draft-date' AND player=ANY($2)", [s.id, withdrawn]);
+          for (const event of add) {
+            await tx(
+              `INSERT INTO announcements (id, season_id, event_key, player, content, expires_at)
+               SELECT ids.id, $1, $2, ids.player, $3, $4 FROM unnest($5::text[], $6::bigint[]) AS ids(id, player)
+               ON CONFLICT (season_id, event_key, player) DO NOTHING`,
+              [s.id, event.key, JSON.stringify(event.content), event.expiresAt ?? null, event.players.map(() => randomUUID()), event.players],
+            );
+          }
+        }
         // A check that found nothing new, which is most of what the sync does, writes nothing
         const text = JSON.stringify(data);
         if (bump || text !== original) await tx('UPDATE seasons SET data=$1, revision=revision+$2 WHERE id=$3', [text, Number(bump), s.id]);
       });
+    },
+    async unreadAnnouncements(player: number): Promise<PlayerAnnouncement[]> {
+      const { rows } = await query(
+        `SELECT a.id, a.content, a.created_at, s.name AS season, s.slug AS season_slug,
+                l.data ->> 'name' AS league, l.slug AS league_slug
+         FROM announcements a JOIN seasons s ON s.id=a.season_id JOIN leagues l ON l.id=s.league
+         WHERE a.player=$1 AND a.read_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > now())
+         ORDER BY a.created_at DESC`,
+        [player],
+      );
+      return rows.map((row) => ({
+        ...row.content, id: row.id, league: row.league, season: row.season,
+        createdAt: row.created_at.toISOString(), path: '/' + row.league_slug + '/' + row.season_slug + row.content.path,
+      }));
+    },
+    readAnnouncement(player: number, id: string) {
+      return query('UPDATE announcements SET read_at=now() WHERE player=$1 AND id=$2 AND read_at IS NULL', [player, id]);
+    },
+    async championships(seasonId?: string) {
+      const { rows } = await query(
+        `SELECT s.id, s.name, s.slug, l.data ->> 'name' AS league, l.slug AS league_slug,
+                coalesce(s.data -> 'championRoster', squad -> 'roster') AS roster
+         FROM seasons s JOIN leagues l ON l.id=s.league
+         CROSS JOIN LATERAL json_array_elements(s.data -> 'squads') AS squad
+         WHERE squad ->> 'id' = s.data ->> 'champion' AND ($1::text IS NULL OR s.id=$1)
+         ORDER BY s.position DESC`,
+        [seasonId ?? null],
+      );
+      return rows.map((row) => ({
+        id: String(row.id), name: String(row.name), league: String(row.league),
+        leagueSlug: String(row.league_slug), path: '/' + row.league_slug + '/' + row.slug,
+        roster: row.roster as number[],
+      }));
     },
     // One pilot's line from every match on record, in every league
     async pilotMatches(player: number) {

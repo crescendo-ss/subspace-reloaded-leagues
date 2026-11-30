@@ -10,7 +10,7 @@ export function resourceState(s: Season) {
   }
   record('registration', s.enlistedOpen);
   record('rules', s.rules ?? []);
-  record('draft', [s.draft, s.draftFinished, s.salaries, s.picks, s.formation]);
+  record('draft', [s.draft, s.draftFinished, s.salaries, s.picks, s.formation, s.draftAt ?? null]);
   record('formation', [Object.keys(s.players), s.squads]);
   record(
     'squads',
@@ -110,6 +110,7 @@ function dependencies(s: Season, actor: Actor, command: string, p: Record<string
     case 'endDraft':
     case 'undoPick':
     case 'reopenDraft':
+    case 'setDraftDate':
       return ['draft', 'schedule'];
     // A draft move is checked by the draft itself against the turn and the bid as they stand, so a page
     // that is one move behind is not turned away for that alone
@@ -146,6 +147,7 @@ function dependencies(s: Season, actor: Actor, command: string, p: Record<string
       return ['trade:' + p.trade, ...(trade?.squads.map(roster) ?? [])];
     }
     case 'propose':
+    case 'proposeNow':
     case 'decide': {
       const m = s.matches.find((m) => m.id === p.match);
       return ['match:' + p.match, roster(m?.home), roster(m?.away)];

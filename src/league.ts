@@ -1,4 +1,4 @@
-import { isActive, isPending, retryable } from './attempts.ts';
+import { activeProposal, canReschedule, isActive, isPending, quickCheckInMinutes, quickRequestMinutes, retryable } from './attempts.ts';
 import { lockedDuringDraft } from './commands.ts';
 import { clockOut, endDraft as closeDraft, move, resumeDraft, startDraft, undoPick } from './draft.ts';
 import { importRosters } from './import-rosters.ts';
@@ -459,10 +459,12 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
     case 'importRosters':
       operator();
       importRosters(s, p.data);
+      s.draftAt = null;
       return;
     case 'importSeason':
       operator();
       importSeason(s, p.data, actor);
+      s.draftAt = null;
       return;
     case 'importStats':
       operator();
@@ -476,6 +478,15 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       );
       s.playoffSpots = +p.spots;
       return;
+    case 'setDraftDate': {
+      operator();
+      setup();
+      need(methodOf(s).kind === 'live' && !s.draft && !s.draftFinished && !s.champion, 'The draft date can be set before a live draft starts.');
+      const at = Date.parse(p.opensAt);
+      need(p.opensAt === '' || at > Date.now(), 'Choose a future draft date.');
+      s.draftAt = p.opensAt === '' ? null : new Date(at).toISOString();
+      return;
+    }
     // The draft a season opens is the one its formation method names. Asking for a format outright still
     // works, for a league that changes its mind on the day.
     case 'draft': {
@@ -485,6 +496,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       const method = methodOf(s);
       need(p.format || method.draft, 'This season forms its squads without a draft. Change how squads are formed first.');
       startDraft(s, p.format ?? method.draft!.format, Number(p.budget ?? s.formation.credits ?? 100), p.order ?? method.draft?.order ?? 'snake');
+      s.draftAt = null;
       return;
     }
     case 'endDraft':
@@ -553,6 +565,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         need(Object.hasOwn(methods, p.method), 'Choose how squads are formed.');
         need(!s.matches.length && !s.picks.length, 'How squads are formed is settled once a draft has picks or the schedule exists.');
         next.method = p.method;
+        if (methods[p.method].kind !== 'live') s.draftAt = null;
         // Whatever was tried under the old method and left no picks is not this method's draft
         s.draftFinished = false;
         s.lastDraft = null;
@@ -648,6 +661,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       setup();
       need(!s.draft && s.squads.length >= 2, 'Finish forming at least two squads first.');
       s.matches = roundRobin(s.squads.map((t) => t.id));
+      s.draftAt = null;
       return;
     case 'playoffs':
       operator();
@@ -663,19 +677,20 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       );
       advance(s);
       return;
+    case 'proposeNow':
     case 'propose': {
       need(m && mine && [m.home, m.away].includes(mine.id), 'Only a captain in this match can do that.', 403);
       const a = current(m);
-      need(
-        !m.result && (!a || retryable(a) || a.state === 'booked' || a.state === 'refused'),
-        'The current fixture cannot be scheduled again.',
-      );
       need(!a?.windowJob, 'A window change is in progress.');
-      const opens = Date.parse(p.opensAt);
-      const minutes = Number(p.minutes);
+      need(!m.result && canReschedule(a), 'The current fixture cannot be scheduled again.');
+      const now = Date.now();
+      const quick = cmd === 'proposeNow';
+      need(!quick || !activeProposal(m.proposal, now)?.expiresAt, 'A request to play now is already pending.');
+      const opens = quick ? now : Date.parse(p.opensAt);
+      const minutes = quick ? quickCheckInMinutes : Number(p.minutes);
       need(
         Number.isFinite(opens) &&
-          opens > Date.now() &&
+          (quick || opens > now) &&
           Number.isInteger(minutes) &&
           minutes > 0 &&
           minutes <= 1440,
@@ -688,6 +703,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         startsBy: new Date(opens + minutes * 60000).toISOString(),
         attempt: a?.externalId ?? null,
         state: a?.state ?? null,
+        ...(quick && { expiresAt: new Date(now + quickRequestMinutes * 60000).toISOString() }),
       };
       return;
     }
@@ -700,11 +716,12 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         'The opposing captain must decide on the current proposal.',
       );
       need(['accept', 'decline'].includes(p.decision), 'Unknown decision.');
+      const now = Date.now();
+      if (offer.expiresAt || p.decision === 'accept') need(activeProposal(offer, now), 'This proposal has expired.');
       if (p.decision === 'decline') {
         m.proposal = null;
         return;
       }
-      need(offer.opensAt > new Date().toISOString(), 'This proposal has expired.');
       need(
         offer.attempt === (a?.externalId ?? null) && offer.state === (a?.state ?? null),
         'Fixture status changed. Propose a new window.',
@@ -714,10 +731,13 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         teams.every((t) => t.roster.length >= s.minPerTeam),
         'Both squads must meet the season quorum.',
       );
-      ensureWindowAvailable(s, m, offer);
+      const window = offer.expiresAt
+        ? { opensAt: new Date(now).toISOString(), startsBy: new Date(now + quickCheckInMinutes * 60000).toISOString() }
+        : { opensAt: offer.opensAt, startsBy: offer.startsBy };
+      ensureWindowAvailable(s, m, window);
       m.proposal = null;
       if (a?.state === 'booked') {
-        a.windowJob = { opensAt: offer.opensAt, startsBy: offer.startsBy };
+        a.windowJob = window;
         a.windowError = null;
       } else {
         const externalId = m.id + '-' + (m.attempts.length + 1);
@@ -730,8 +750,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
             gameType: s.gameType,
             minPerTeam: s.minPerTeam,
             teams,
-            opensAt: offer.opensAt,
-            startsBy: offer.startsBy,
+            ...window,
           },
         });
       }

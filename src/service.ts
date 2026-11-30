@@ -10,13 +10,14 @@ import { formations, methods } from './formation.ts';
 import type { StoredSeason, Actor, League, Match, Squad } from './types.ts';
 import { inLeague, lookupActor } from './auth.ts';
 import { canSignUp, seasonPhase } from './phase.ts';
+import { activeProposal } from './attempts.ts';
 // What is published about a season, a squad and a match, by name. A page, the JSON API and anyone who asks
 // see these and nothing else, so a field added to what is stored stays private until it is listed here.
 // What is listed is published whole: a draft, a trade, a result and a ruling have no private parts.
 const seasonFields = [
   'id', 'league', 'slug', 'revision', 'name', 'closed', 'gameType', 'format', 'bestOf', 'minPerTeam', 'playoffSpots',
   'reviewTrades', 'enlistedOpen', 'players', 'signups', 'volunteers', 'salaries', 'rules', 'formation', 'draft',
-  'draftFinished', 'picks', 'trades', 'bracket', 'champion',
+  'draftAt', 'draftFinished', 'picks', 'trades', 'bracket', 'champion',
 ] as const satisfies readonly (keyof StoredSeason)[];
 const squadFields = ['id', 'name', 'roster', 'captain'] as const satisfies readonly (keyof Squad)[];
 const matchFields = ['id', 'home', 'away', 'round', 'series', 'proposal', 'result', 'rulings', 'statRulings'] as const satisfies readonly (keyof Match)[];
@@ -43,6 +44,7 @@ export function publicSeason(s: StoredSeason, league: League) {
     performance: performance(s),
     matches: s.matches.map((m) => ({
       ...only(m, matchFields),
+      proposal: activeProposal(m.proposal),
       number: m.number!,
       score: matchScore(m, s.gameType),
       // The squad that forfeited, if the match was given up rather than played out

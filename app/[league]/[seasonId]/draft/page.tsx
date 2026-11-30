@@ -3,7 +3,7 @@ import { Icon } from '@/components/symbols';
 import { seasonMetadata } from '@/app/seo';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { Command, Panel, Setting, SignInPrompt } from '@/components/league';
-import { LiveRevision } from '@/components/interactive';
+import { CheckInTime, Deadline, LiveRevision } from '@/components/interactive';
 import { methodOf } from '@/src/formation';
 import { rated } from '@/src/draft';
 import { DraftBoard } from '@/components/draft-room';
@@ -38,6 +38,9 @@ export default async function DraftPage(props: LeaguePage) {
                 ? 'Draft complete · Official rosters are awaiting import'
                 : 'The live draft has not started'}
         </p>
+        {s.draftAt && !s.over && !s.draft && !s.draftFinished && !s.matches.length && (
+          <p className="draft-date"><strong>Draft starts</strong> <Deadline iso={s.draftAt} expired="Waiting for the draft to open" /></p>
+        )}
       </header>
       {/* The mock draft is the same link in the same place, whatever state the draft is in */}
       <p><Link className="arrow-link" href={s.base + '/mock'}>Try a mock draft <Icon name="arrow" /></Link></p>
@@ -60,6 +63,14 @@ export default async function DraftPage(props: LeaguePage) {
             </>
           ) : (
             <>
+              {!s.over && !s.draftFinished && method.draft && (
+                <Setting name="Draft date" note="Signed-up pilots get a notification with the time and countdown. Open the draft here when you’re ready.">
+                  <Command s={s} command="setDraftDate" label="Save draft date">
+                    <CheckInTime iso={s.draftAt} label="Draft starts" />
+                  </Command>
+                  {s.draftAt && <Command s={s} command="setDraftDate" fields={{ opensAt: '' }} label="Clear draft date" weight="quiet" />}
+                </Setting>
+              )}
               {!s.draftFinished && (
                 <Setting name="Squads and salaries" note={'Appoint the captains' + (rated(s) ? ' and set each pilot’s salary' : '') + ' before the draft opens. The draft’s rules are set there too.'}>
                   <Link className="arrow-link" href={s.base + '/manage'}>Manage season <Icon name="arrow" /></Link>

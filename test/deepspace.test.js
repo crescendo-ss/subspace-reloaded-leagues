@@ -178,6 +178,48 @@ test('a pilot can withdraw their own sign-up until they are on a squad', () => {
   assert.ok(Object.hasOwn(s.players, 3));
 });
 
+test('scheduled dates, draft picks and the season start appear as persistent notices only for the right pilots', async (t) => {
+  const store = await testStore(t);
+  const s = pool();
+  await store.insert(s);
+  const command = (who, action, fields = {}) => store.edit(s.id, (live) => apply(live, who, action, fields));
+  const future = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+  await assert.rejects(command(actor(3), 'setDraftDate', { opensAt: future(60) }), /operator/);
+  await assert.rejects(command(op, 'setDraftDate', { opensAt: future(-60) }), /future draft date/);
+  await command(op, 'setDraftDate', { opensAt: future(60) });
+  const [draft] = await store.unreadAnnouncements(3);
+  assert.equal(draft.deadline, 'draft');
+  assert.match(draft.path, /\/draft$/);
+  await store.readAnnouncement(1, draft.id);
+  assert.equal((await store.unreadAnnouncements(3))[0].id, draft.id);
+  await store.readAnnouncement(3, draft.id);
+  assert.deepEqual(await store.unreadAnnouncements(3), []);
+  assert.deepEqual(await store.unreadAnnouncements(81), []);
+
+  const changed = future(90);
+  await command(op, 'setDraftDate', { opensAt: changed });
+  await command(actor(81), 'enlist');
+  assert.equal((await store.unreadAnnouncements(3))[0].date, changed);
+  assert.equal((await store.unreadAnnouncements(81))[0].date, changed);
+  await command(actor(81), 'withdraw');
+  assert.deepEqual(await store.unreadAnnouncements(81), []);
+
+  await command(op, 'draft', { format: 'regular' });
+  assert.deepEqual((await store.unreadAnnouncements(3)).map((row) => row.title), ['The draft is live']);
+  await command(actor(1), 'pick', { player: 4 });
+  const [pick] = await store.unreadAnnouncements(4);
+  assert.equal(pick.title, 'You were drafted');
+  assert.match(pick.path, /\/squads\/squad-1$/);
+  assert.equal((await store.unreadAnnouncements(3)).some((row) => row.title === pick.title), false);
+  await command(op, 'undoPick');
+  assert.equal((await store.unreadAnnouncements(4)).some((row) => row.title === pick.title), false);
+  await command(actor(1), 'pick', { player: 4 });
+  await command(op, 'endDraft');
+  await command(op, 'schedule');
+  assert.deepEqual((await store.unreadAnnouncements(4)).map((row) => row.title), ['Your season is starting', 'You were drafted']);
+});
+
 test('what is waiting on a captain and on an operator is found from the season', async () => {
   const { waitingOn } = await import('../src/waiting.ts');
   const s = season({ name: 'Waiting', minPerTeam: 1 });

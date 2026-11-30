@@ -76,13 +76,12 @@ export function LeagueRuleRows({ rules }: { rules: { id: string; title: string; 
 // One press signs a pilot up. Whether they would captain is asked afterwards, on the page they land on
 // (see CaptainInterest), so there is one button and no choice to make first. Someone who is not signed in
 // presses the same button: they are sent to sign in, and come back signed up. `next` is the page to land on.
-export function SignUp({ s, next, quiet = false, signedIn = true, note = true }: { s: { id: string }; next: string; quiet?: boolean; signedIn?: boolean; note?: boolean }) {
+export function SignUp({ s, next, quiet = false }: { s: { id: string }; next: string; quiet?: boolean }) {
   return (
     <div className="sign-up">
       <div className="sign-up-buttons">
         <CommandForm seasonId={s.id} command="join" label="Sign up" fields={{ next }} weight={quiet ? 'default' : 'signup'} />
       </div>
-      {note && !signedIn && <p className="sign-up-note">You will sign in with your Subspace Reloaded account first.</p>}
     </div>
   );
 }
@@ -94,7 +93,7 @@ export function CaptainInterest({ s, pilot }: { s: SeasonView; pilot: number }) 
     <div className="captain-interest">
       <p>{willing ? 'You have said you are willing to captain a squad.' : 'You signed up as a pilot, not as a captain.'}</p>
       <Command s={s} command="volunteer" fields={{ captain: willing ? 'no' : 'yes' }} label={willing ? 'I would rather not captain' : 'I am willing to captain'} />
-      {!s.squads.some((t) => t.roster.includes(pilot)) && <Command s={s} command="withdraw" label="Withdraw my sign-up" weight="quiet" />}
+      {!s.squads.some((t) => t.roster.includes(pilot)) && <Command s={s} command="withdraw" label="Withdraw my sign-up" />}
     </div>
   );
 }

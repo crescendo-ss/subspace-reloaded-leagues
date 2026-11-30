@@ -111,6 +111,11 @@ export default async function LeagueDesk(props: LeaguePage) {
             )}
           </Panel>
           <Panel framed title={<>Squad formation<small>{method.label}</small></>}>
+            {!s.over && !s.draft && !s.draftFinished && !s.matches.length && method.draft && (
+              <Setting name="Draft date" note="Set the time and announce it to signed-up pilots from the draft room.">
+                <Link className="button" href={s.base + '/draft'}>Set draft date</Link>
+              </Setting>
+            )}
             <Setting
               name="How squads are formed"
               note={method.summary + '. ' + (s.draft ? 'It cannot change while the draft is running.' : settled ? 'Settled, now that ' + (s.matches.length ? 'the schedule exists' : 'the draft has picks') + '.' : 'It can change until a draft has picks or the schedule exists.')}

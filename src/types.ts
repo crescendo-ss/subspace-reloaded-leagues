@@ -116,7 +116,7 @@ export interface Match {
   round: number;
   series: string | null;
   attempts: Attempt[];
-  proposal: (Window & { id: string; by: string; attempt: string | null; state: string | null }) | null;
+  proposal: (Window & { id: string; by: string; attempt: string | null; state: string | null; expiresAt?: string }) | null;
   // `score` is set only by ruling or import, as [home, away]; otherwise the score is worked out from the scoreboard
   // `forfeit` says the losing squad gave the match up. An operator's ruling always says one way or the other;
   // the zone's own results leave it out and its report is read instead (src/match-score.ts).
@@ -169,6 +169,8 @@ export interface Season {
   trades: Trade[];
   bracket: Series[];
   champion: string | null;
+  championRoster?: number[];
+  draftAt?: string | null;
   draft: Draft | null;
   salaries: Record<number, number>;
   picks: DraftPick[];

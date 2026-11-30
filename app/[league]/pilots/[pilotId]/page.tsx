@@ -7,6 +7,7 @@ import { database, configuration } from '@/src/runtime';
 import { publicSeason } from '@/src/service';
 import { Disclosure, Panel, seriesLabel, squad } from '@/components/league';
 import { LocalTime } from '@/components/interactive';
+import { Trophy } from '@/components/trophy';
 import { formatStat, seasonGroups, seasonStats, stats, statValue, sumCounters, type Counters } from '@/src/stats';
 
 type Props = { params: Promise<{ league: string; pilotId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -35,6 +36,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function Pilot({ params, searchParams }: Props) {
   const { league: leagueKey, pilotId } = await params;
   const { id, league, seasons, name, elsewhere } = await load(leagueKey, pilotId);
+  const titles = (await (await database()).championships()).filter((title) => title.roster.includes(id));
+  const titlesByLeague = Map.groupBy(titles, (title) => title.leagueSlug);
+  const titleSeasons = new Set(titles.map((title) => title.id));
   const chosen = [(await searchParams).group].flat()[0];
   const group = seasonGroups.find((g) => g.key === chosen) ?? seasonGroups[0];
   const lines = seasons.map((s) => {
@@ -109,6 +113,21 @@ export default async function Pilot({ params, searchParams }: Props) {
         {latest.pick >= 0 && <div><dt>Draft pick</dt><dd>{latest.pick + 1}</dd></div>}
         {total.games > 0 && <div><dt>Record</dt><dd>{total.wins}–{total.games - total.wins}</dd></div>}
       </dl>
+      {titles.length > 0 && (
+        <Panel framed title="Championships">
+          <ul className="player-titles">
+            {[...titlesByLeague.values()].map((wins) => {
+              const label = wins.length + (wins.length === 1 ? ' title' : ' titles');
+              return (
+                <li key={wins[0].leagueSlug}>
+                  <h3><Trophy label={label} /> {wins[0].league} <small>{label}</small></h3>
+                  <ul>{wins.map((win) => <li key={win.id}><Link href={win.path}>{win.name}</Link></li>)}</ul>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
       <Panel
         framed
         title={<>Seasons<small>{league.name}</small></>}
@@ -134,7 +153,7 @@ export default async function Pilot({ params, searchParams }: Props) {
                 <tbody>
                   {lines.map(({ s, counters, squads }) => (
                     <tr key={s.id}>
-                      <th scope="row"><Link href={s.base + '/stats'}>{s.name}</Link></th>
+                      <th scope="row"><Link href={s.base + '/stats'}>{s.name}</Link>{titleSeasons.has(s.id) && <> <Trophy label="Season champion" /></>}</th>
                       <td>{squads.map((t) => squad(s, t).name).join(', ') || '–'}</td>
                       {columns.map((stat) => <td key={stat.key} className="number">{formatStat(stat, statValue(stat, counters))}</td>)}
                     </tr>

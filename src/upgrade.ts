@@ -14,6 +14,7 @@ export function upgrade<T extends Season>(doc: T): T {
   doc.picks ??= [];
   doc.champion ??= null;
   doc.draft ??= null;
+  doc.draftAt ??= null;
   doc.formation ??= inferFormation(doc);
   // Rulings made before a forfeit was recorded as one: a win awarded with no game played was a forfeit
   for (const m of doc.matches) {

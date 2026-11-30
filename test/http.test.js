@@ -139,10 +139,11 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
     const page = await (await get(path)).text();
     assert.match(page, /data-command="join"[^]*>Sign up<\/button>/, path);
     assert.match(await (await get(path, { cookie: a })).text(), /data-command="join"[^]*>Sign up<\/button>/, path);
+    assert.doesNotMatch(page, /You will sign in with your Subspace Reloaded account first/, path);
     // One button: whether they would captain is asked once they are signed up
     assert.doesNotMatch(page, /willing to captain<\/button>/, path);
   }
-  assert.match(await (await get('/winter-league')).text(), /You will sign in with your Subspace Reloaded account first\./);
+  assert.match(await (await get('/winter-league')).text(), /aria-label="Season progress"[^]*id="signed-up"/);
   await action(op, 'toggleEnlist');
   assert.match(await (await get('/winter-league')).text(), /Registration closed/);
   await action(op, 'toggleEnlist');

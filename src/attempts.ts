@@ -20,3 +20,13 @@ export const isTerminal = among(['complete', 'cancelled', 'no_show']);
 // It fell through without a result, so the captains may agree another time
 export const retryable = (a: Stated | undefined): boolean =>
   !!a && (['cancelled', 'no_show'].includes(a.state) || (a.state === 'complete' && ['abandoned', 'cancelled'].includes(a.resolution ?? '')));
+
+export const canReschedule = (a: (Stated & { windowJob?: unknown }) | undefined) =>
+  !a || (!a.windowJob && (retryable(a) || a.state === 'booked' || a.state === 'refused'));
+
+export const quickRequestMinutes = 5;
+export const quickCheckInMinutes = 30;
+
+export function activeProposal<T extends { opensAt: string; expiresAt?: string }>(proposal?: T | null, now = Date.now()) {
+  return proposal && Date.parse(proposal.expiresAt ?? proposal.opensAt) > now ? proposal : null;
+}

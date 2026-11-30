@@ -6,7 +6,7 @@ import { seasonPhase, canSignUp } from '../src/phase.ts';
 import { season, apply } from '../src/league.ts';
 import { forfeitedBy } from '../src/match-score.ts';
 import { upgrade } from '../src/upgrade.ts';
-import { databaseUrl, freshSchema } from './support/db.js';
+import { databaseUrl, freshSchema, testStore } from './support/db.js';
 
 // The tables as they were before the store kept a version: what a database made by an earlier release holds
 const before = `
@@ -44,6 +44,21 @@ test('a database from an earlier release is brought up to date, and its seasons 
   await again.edit('s1', (live) => void (live.name = 'First, renamed'));
   assert.deepEqual((await again.listSeasonNames('l1')).map((entry) => entry.name), ['Second', 'First, renamed']);
   assert.equal((await again.query('SELECT version FROM schema_version')).rowCount, 1);
+});
+
+test('championships retain the roster that won even if it changes later', async (t) => {
+  const store = await testStore(t);
+  const s = season({ name: 'Final' });
+  s.squads = [
+    { id: 'champion', name: 'Champions', captain: 1, roster: [1, 2] },
+    { id: 'challenger', name: 'Challengers', captain: 3, roster: [3, 4] },
+  ];
+  await store.insert(s);
+  await store.edit(s.id, (live) => { live.champion = 'champion'; });
+  await store.edit(s.id, (live) => { live.squads[0].roster.splice(1, 1, 5); });
+  assert.deepEqual((await store.championships())[0].roster, [1, 2]);
+  await store.edit(s.id, (live) => { live.champion = 'challenger'; });
+  assert.deepEqual((await store.championships())[0].roster, [3, 4]);
 });
 
 test('a season has one phase, and one answer to whether a pilot may sign up', () => {
