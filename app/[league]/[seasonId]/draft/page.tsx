@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Icon } from '@/components/symbols';
 import { seasonMetadata, seasonName } from '@/app/seo';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
-import { Command, Panel, Setting, SignInPrompt } from '@/components/league';
+import { Command, Disclosure, Panel, Setting, SignInPrompt, signInHref } from '@/components/league';
 import { CheckInTime, Deadline, LiveRevision } from '@/components/interactive';
 import { methodOf } from '@/src/formation';
 import { rated } from '@/src/draft';
@@ -48,81 +48,74 @@ export default async function DraftPage(props: LeaguePage) {
           <p className="draft-date"><strong>Draft starts</strong> <Deadline iso={s.draftAt} expired="Waiting for the draft to open" /></p>
         )}
       </header>
-      {/* The mock draft is the same link in the same place, whatever state the draft is in */}
-      <p><Link className="arrow-link" href={s.base + '/mock'}>Try a mock draft <Icon name="arrow" /></Link></p>
-      {!actor && !complete && (
-        <SignInPrompt demo={demo} next={s.base + '/draft'} title={s.draft ? 'Sign in to make your squad’s picks' : 'Sign in before the draft starts'}>
+      <div className="draft-room-links">
+        <Link className="arrow-link" href={s.base + '/mock'}>Try a mock draft <Icon name="arrow" /></Link>
+        {!actor && s.draft && (
+          <Link className="arrow-link" href={signInHref(demo, s.base + '/draft')}>Captain sign in <Icon name="arrow" /></Link>
+        )}
+      </div>
+      {!actor && !complete && !s.draft && (
+        <SignInPrompt demo={demo} next={s.base + '/draft'} title="Sign in before the draft starts">
           Captains pick for their squads from this page once signed in. Everyone else can watch the draft here
           without signing in.
         </SignInPrompt>
       )}
-      {actor?.operator && !s.matches.length && (
+      {actor?.operator && !s.matches.length && !s.draft && (
         <Panel framed title="Draft administration">
-          {s.draft ? (
+          {!s.over && !s.draftFinished && method.draft && (
+            <Setting name="Draft date" note="Signed-up pilots get a notification with the time and countdown. Open the draft here when you’re ready.">
+              <Command s={s} command="setDraftDate" label="Save draft date">
+                <CheckInTime iso={s.draftAt} label="Draft starts" />
+              </Command>
+              {s.draftAt && <Command s={s} command="setDraftDate" fields={{ opensAt: '' }} label="Clear draft date" weight="quiet" />}
+            </Setting>
+          )}
+          {!s.draftFinished && (
+            <Setting name="Squads and salaries" note={'Appoint the captains' + (rated(s) ? ' and set each pilot’s salary' : '') + ' before the draft opens. The draft’s rules are set there too.'}>
+              <Link className="arrow-link" href={s.base + '/manage'}>Manage season <Icon name="arrow" /></Link>
+            </Setting>
+          )}
+          {!s.draftFinished && s.squads.length >= 2 && method.draft && (
+            <Setting name="Open the live draft" note={method.label + ': ' + method.summary.toLowerCase() + '. ' + rules.join(' ')}>
+              <Command s={s} command="draft" label="Open live draft" weight="primary" />
+            </Setting>
+          )}
+          {!s.draftFinished && !method.draft && (
+            <Setting name="No draft this season" note={'This season forms its squads another way: ' + method.label.toLowerCase() + '. Change that under Manage season to run a draft.'}>
+              <Link className="arrow-link" href={s.base + '/manage'}>Manage season <Icon name="arrow" /></Link>
+            </Setting>
+          )}
+          {s.draftFinished && s.draftReopenable && (
             <>
-              <Setting name="Take back the last pick" note="The pilot returns to the pool and the turn comes round again.">
-                {s.picks.length > 0 && !s.draft.lot ? <Command s={s} command="undoPick" label="Undo last pick" /> : <p className="muted">{s.draft.lot ? 'Finish the pilot on the block first.' : 'No picks yet.'}</p>}
-              </Setting>
-              <Setting name="Finish the live draft" note="Ends the draft where it stands. Pilots not yet picked stay unassigned. It can be reopened until the schedule is generated.">
-                <Command s={s} command="endDraft" label="Finish live draft" weight="danger" />
-              </Setting>
-            </>
-          ) : (
-            <>
-              {!s.over && !s.draftFinished && method.draft && (
-                <Setting name="Draft date" note="Signed-up pilots get a notification with the time and countdown. Open the draft here when you’re ready.">
-                  <Command s={s} command="setDraftDate" label="Save draft date">
-                    <CheckInTime iso={s.draftAt} label="Draft starts" />
-                  </Command>
-                  {s.draftAt && <Command s={s} command="setDraftDate" fields={{ opensAt: '' }} label="Clear draft date" weight="quiet" />}
+              {unpicked > 0 && (
+                <Setting name="Reopen the draft" note={unpicked + (unpicked === 1 ? ' pilot was' : ' pilots were') + ' not picked. The draft carries on from the turn it had reached.'}>
+                  <Command s={s} command="reopenDraft" label="Reopen draft" />
                 </Setting>
               )}
-              {!s.draftFinished && (
-                <Setting name="Squads and salaries" note={'Appoint the captains' + (rated(s) ? ' and set each pilot’s salary' : '') + ' before the draft opens. The draft’s rules are set there too.'}>
-                  <Link className="arrow-link" href={s.base + '/manage'}>Manage season <Icon name="arrow" /></Link>
-                </Setting>
-              )}
-              {!s.draftFinished && s.squads.length >= 2 && method.draft && (
-                <Setting name="Open the live draft" note={method.label + ': ' + method.summary.toLowerCase() + '. ' + rules.join(' ')}>
-                  <Command s={s} command="draft" label="Open live draft" weight="primary" />
-                </Setting>
-              )}
-              {!s.draftFinished && !method.draft && (
-                <Setting name="No draft this season" note={'This season forms its squads another way: ' + method.label.toLowerCase() + '. Change that under Manage season to run a draft.'}>
-                  <Link className="arrow-link" href={s.base + '/manage'}>Manage season <Icon name="arrow" /></Link>
-                </Setting>
-              )}
-              {s.draftFinished && s.draftReopenable && (
-                <>
-                  {unpicked > 0 && (
-                    <Setting name="Reopen the draft" note={unpicked + (unpicked === 1 ? ' pilot was' : ' pilots were') + ' not picked. The draft carries on from the turn it had reached.'}>
-                      <Command s={s} command="reopenDraft" label="Reopen draft" />
-                    </Setting>
-                  )}
-                  {s.picks.length > 0 && (
-                    <Setting name="Take back the last pick" note="Reopens the draft at that pick, with the pilot back in the pool.">
-                      <Command s={s} command="undoPick" label="Undo last pick" />
-                    </Setting>
-                  )}
-                </>
-              )}
-              {!s.squads.length && (
-                <Setting name="Import a completed draft" note="For a draft held elsewhere: paste its export to create the squads with their picks. The format is in the README.">
-                  <Command s={s} command="importRosters" label="Import completed draft">
-                    <label className="wide">
-                      Draft export (JSON)
-                      <textarea name="data" rows={6} required placeholder={'{"players":[…],"squads":[…]}'} />
-                    </label>
-                  </Command>
+              {s.picks.length > 0 && (
+                <Setting name="Take back the last pick" note="Reopens the draft at that pick, with the pilot back in the pool.">
+                  <Command s={s} command="undoPick" label="Undo last pick" />
                 </Setting>
               )}
             </>
+          )}
+          {!s.squads.length && (
+            <Setting name="Import a completed draft" note="For a draft held elsewhere: paste its export to create the squads with their picks. The format is in the README.">
+              <Command s={s} command="importRosters" label="Import completed draft">
+                <label className="wide">
+                  Draft export (JSON)
+                  <textarea name="data" rows={6} required placeholder={'{"players":[…],"squads":[…]}'} />
+                </label>
+              </Command>
+            </Setting>
           )}
         </Panel>
       )}
       {s.draft && <LiveRevision season={s.id} revision={s.revision} />}
       <DraftBoard
         pool={pool}
+        draftOrder={s.draftOrder}
+        draftRoundOrders={s.draftRoundOrders}
         captain={captain?.id}
         operator={!!actor?.operator}
         now={Date.now()}
@@ -131,6 +124,16 @@ export default async function DraftPage(props: LeaguePage) {
         summary={!complete}
         links={{ squads: s.base + '/squads/', pilots: '/' + s.leagueSlug + '/pilots/' }}
       />
+      {actor?.operator && !s.matches.length && s.draft && (
+        <Disclosure title="Draft administration">
+          <Setting name="Take back the last pick" note="The pilot returns to the pool and the turn comes round again.">
+            {s.picks.length > 0 && !s.draft.lot ? <Command s={s} command="undoPick" label="Undo last pick" /> : <p className="muted">{s.draft.lot ? 'Finish the pilot on the block first.' : 'No picks yet.'}</p>}
+          </Setting>
+          <Setting name="Finish the live draft" note="Ends the draft where it stands. Pilots not yet picked stay unassigned. It can be reopened until the schedule is generated.">
+            <Command s={s} command="endDraft" label="Finish live draft" weight="danger" />
+          </Setting>
+        </Disclosure>
+      )}
     </>
   );
 }

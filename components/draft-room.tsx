@@ -1,9 +1,12 @@
 'use client';
-import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   available,
+  auctionOpeningBid,
   blocked,
   remainingBudget,
+  rosterSalary,
+  placesLeft,
   turnSquad,
   rated,
   spendable,
@@ -13,6 +16,7 @@ import {
 } from '@/src/draft';
 import Link from 'next/link';
 import { CommandForm } from './interactive';
+import { Icon } from './symbols';
 import { submitCommand } from '@/app/actions';
 
 type Live = { id: string; revision: number };
@@ -20,11 +24,11 @@ type Action = (action: DraftMove, player: number, amount: number) => void;
 function DraftAction({
   action,
   label,
+  ariaLabel,
   player,
   minimum,
   limit,
   amount,
-  bidLabel = 'Bid',
   live,
   onMove,
   weight = 'default',
@@ -32,11 +36,11 @@ function DraftAction({
 }: {
   action: DraftMove;
   label: string;
+  ariaLabel?: string;
   player?: number;
   minimum?: number;
   limit?: number;
   amount?: number;
-  bidLabel?: string;
   live?: Live;
   onMove?: Action;
   weight?: 'primary' | 'default' | 'quiet';
@@ -48,12 +52,12 @@ function DraftAction({
   const bid =
     minimum === undefined ? null : (
       <label>
-        {bidLabel} <input type="number" name="amount" min={minimum} max={limit} defaultValue={minimum} required />
+        Bid <input type="number" name="amount" min={minimum} max={limit} defaultValue={minimum} required />
       </label>
     );
   if (live)
     return (
-      <CommandForm seasonId={live.id} revision={live.revision} command={action} label={label} fields={fields} weight={weight}>
+      <CommandForm seasonId={live.id} revision={live.revision} command={action} label={label} ariaLabel={ariaLabel} fields={fields} weight={weight}>
         {bid}
       </CommandForm>
     );
@@ -66,7 +70,7 @@ function DraftAction({
       }}
     >
       {bid}
-      <button className={weight === 'default' ? undefined : weight}>{label}</button>
+      <button className={weight === 'default' ? undefined : weight} aria-label={ariaLabel}>{label}</button>
     </form>
   );
 }
@@ -74,10 +78,6 @@ function DraftAction({
 // Colours here only tell the board's columns apart: each follows a squad's place in the draft order
 // and is not used as the squad's identity anywhere else.
 const hue = (pool: DraftPool, id: string) => pool.squads.findIndex((t) => t.id === id) % 8;
-const initials = (name: string) => {
-  const words = name.trim().split(/\s+/);
-  return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
-};
 function SquadName({ pool, id }: { pool: DraftPool; id: string }) {
   return (
     <span className="squad-chip" data-hue={hue(pool, id)}>
@@ -105,9 +105,9 @@ function draftPicks(pool: DraftPool) {
 }
 // On a phone the board is too wide to read, so one squad's picks and totals are shown at a time
 function SquadPicks({ pool, initial }: { pool: DraftPool; initial?: string }) {
-  const [focus, setFocus] = useState(initial ?? pool.squads[0]?.id);
+  const [focus, setFocus] = useState<string>();
   const d = pool.draft;
-  const squad = pool.squads.find((t) => t.id === focus) ?? pool.squads[0];
+  const squad = pool.squads.find((t) => t.id === (focus ?? initial)) ?? pool.squads[0];
   if (!squad) return null;
   const { recorded, made } = draftPicks(pool);
   const mine = made.filter((cell) => cell.pick.squad === squad.id);
@@ -150,6 +150,12 @@ function SquadPicks({ pool, initial }: { pool: DraftPool; initial?: string }) {
       </ol>
       {!mine.length && !(d && d.next === squad.id) && <p className="muted">No picks yet.</p>}
       <dl>
+        {d?.order === 'salary' && d.format === 'regular' && (
+          <div>
+            <dt>Roster salary</dt>
+            <dd>{rosterSalary(pool, squad.roster)}</dd>
+          </div>
+        )}
         {recorded && cap && (
           <div>
             <dt>First {cap.picks}</dt>
@@ -186,11 +192,22 @@ function SquadPicks({ pool, initial }: { pool: DraftPool; initial?: string }) {
     </div>
   );
 }
-// One column per squad. A regular draft has one row per round, so the pick numbers show the order;
+function hasPickOrder(pool: DraftPool) {
+  return (pool.draft ? pool.draft.format === 'regular' : pool.picks.length > 0) &&
+    pool.picks.every((pick) => pick.turn !== undefined && pick.price === undefined);
+}
+
+// One column per squad. A regular draft has one row per round and arrows between consecutive turns;
 // an auction, or a history without recorded turns, stacks each squad's picks in the order they were made.
 // `links` gives the addresses squads and pilots live under, for a board that is a record and not a draft in play
 type BoardLinks = { squads: string; pilots: string };
-function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
+function PickBoard({ pool, links, id, draftOrder, draftRoundOrders }: {
+  pool: DraftPool;
+  links?: BoardLinks;
+  id: string;
+  draftOrder?: string;
+  draftRoundOrders?: string[][];
+}) {
   const d = pool.draft,
     squads = pool.squads,
     count = squads.length;
@@ -198,27 +215,41 @@ function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
   const left = available(pool).length;
   const { recorded, made } = draftPicks(pool);
   const auction = d ? d.format === 'auction' : pool.picks.some((p) => p.price !== undefined);
-  const rows: { label: string; arrow?: string; hint: string; cells: Cell[] }[] = [];
-  if (recorded && !auction && pool.picks.every((p) => p.turn !== undefined)) {
+  const order = d?.order ?? pool.lastDraft?.order ?? draftOrder;
+  const salaryOrder = !auction && order === 'salary';
+  const rows: { label: string; reversed?: boolean; hint: string; cells: Cell[] }[] = [];
+  if (hasPickOrder(pool)) {
     const done = d ? d.pick : Math.max(-1, ...pool.picks.map((p) => p.turn!)) + 1;
-    const turns = d ? d.pick + left : done;
+    const turns = d ? salaryOrder ? (Math.floor(d.pick / count) + 1) * count : d.pick + left : done;
     const byTurn = new Map(made.map((cell) => [cell.pick.turn!, cell]));
+    const roundOrders = d?.roundOrders ?? pool.lastDraft?.roundOrders ?? draftRoundOrders;
     for (let r = 0; r * count < turns; r++) {
-      const reversed = d
-        ? d.order === 'snake' && r % 2 === 1
+      const roundOrder = roundOrders?.[r];
+      if (salaryOrder && !roundOrder) break;
+      const upcoming = d && roundOrder
+        ? roundOrder.flatMap((id, i) => {
+            const turn = r * count + i;
+            return turn > d.pick && placesLeft(pool, id) > 0 ? [turn] : [];
+          }).slice(0, Math.max(0, left - 1))
+        : undefined;
+      const reversed = order
+        ? order === 'snake' && r % 2 === 1
         : pool.picks.some((p) => Math.floor(p.turn! / count) === r && p.turn! % count !== column.get(p.squad));
       rows.push({
         label: 'R' + (r + 1),
-        arrow: reversed ? '←' : '→',
-        hint: 'Round ' + (r + 1) + ', picking ' + (reversed ? 'right to left' : 'left to right'),
-        cells: squads.map((_, i) => {
-          const turn = r * count + (reversed ? count - 1 - i : i);
+        reversed: salaryOrder ? undefined : reversed,
+        hint: 'Round ' + (r + 1) + ', picking ' + (salaryOrder ? 'by squad salary' : reversed ? 'right to left' : 'left to right'),
+        cells: squads.map((squad, i) => {
+          const slot = roundOrder ? roundOrder.indexOf(squad.id) : reversed ? count - 1 - i : i;
+          if (slot < 0) return null;
+          const turn = r * count + slot;
+          const offset = upcoming ? upcoming.indexOf(turn) + 1 : turn - done;
           return (
             byTurn.get(turn) ??
             (d && turn === d.pick
               ? { state: 'clock', n: pool.picks.length + 1 }
-              : d && turn > d.pick && turn < turns
-                ? { state: 'open', n: pool.picks.length + 1 + turn - d.pick }
+              : d && offset > 0 && turn < turns
+                ? { state: 'open', n: pool.picks.length + 1 + offset }
                 : turn < done
                   ? { state: 'skipped' }
                   : null)
@@ -237,6 +268,8 @@ function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
   const salaries = rated(pool),
     cap = salaries ? pool.formation?.cap : null;
   const totals: [string, string, (id: string) => ReactNode][] = salaries ? [['Salary', 'Total salary drafted', (id) => sum(picksOf(id), 'salary')]] : [];
+  if (d && salaryOrder)
+    totals.push(['Roster', 'Current roster salary, including the captain', (id) => rosterSalary(pool, squads[column.get(id)!].roster)]);
   if (recorded && cap)
     totals.unshift([
       'First ' + cap.picks,
@@ -246,7 +279,7 @@ function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
   if (auction) totals.push(['Spent', 'Credits spent', (id) => sum(picksOf(id), 'price')]);
   if (d?.format === 'auction') totals.push(['Credits', 'Credits remaining', (id) => remainingBudget(pool, id)]);
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" id={id} tabIndex={0} role="region" aria-label="Draft pick grid">
       <table className="pick-board" style={{ minWidth: 'calc(3.75rem + ' + count + ' * 5.25rem)' }}>
         <thead>
           <tr>
@@ -265,37 +298,47 @@ function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <tr key={row.label}>
               <th scope="row" title={row.hint} aria-label={row.hint}>
                 {row.label}
-                {row.arrow && <span aria-hidden="true"> {row.arrow}</span>}
               </th>
-              {row.cells.map((cell, i) => (
-                <td key={squads[i].id} data-hue={i % 8} data-state={cell?.state}>
-                  {cell?.state === 'made' && (
-                    <>
+              {row.cells.map((cell, i) => {
+                let direction: 'left' | 'right' | 'down' | undefined;
+                if (cell && row.reversed !== undefined) {
+                  const adjacent = i + (row.reversed ? -1 : 1);
+                  const nextRow = rows[index + 1];
+                  if (row.cells[adjacent]) direction = row.reversed ? 'left' : 'right';
+                  else if ((adjacent < 0 || adjacent === count) && nextRow && nextRow.reversed !== row.reversed && nextRow.cells[i])
+                    direction = 'down';
+                }
+                return (
+                  <td key={squads[i].id} data-hue={i % 8} data-state={cell?.state}>
+                    {cell?.state === 'made' && (
+                      <>
+                        <span className="cell-meta">
+                          <b>{cell.n}</b>
+                          <span>
+                            {salaries && (Number.isFinite(cell.pick.salary) ? 'Sal ' + cell.pick.salary : 'Unrated')}
+                            {cell.pick.price !== undefined && (salaries ? ' · ' : '') + cell.pick.price + ' cr'}
+                          </span>
+                        </span>
+                        <span className="cell-name" title={pool.players[cell.pick.player]}>
+                          {links ? <Link href={links.pilots + cell.pick.player}>{pool.players[cell.pick.player]}</Link> : pool.players[cell.pick.player]}
+                        </span>
+                      </>
+                    )}
+                    {(cell?.state === 'clock' || cell?.state === 'open') && (
                       <span className="cell-meta">
                         <b>{cell.n}</b>
-                        <span>
-                          {salaries && (Number.isFinite(cell.pick.salary) ? 'Sal ' + cell.pick.salary : 'Unrated')}
-                          {cell.pick.price !== undefined && (salaries ? ' · ' : '') + cell.pick.price + ' cr'}
-                        </span>
                       </span>
-                      <span className="cell-name" title={pool.players[cell.pick.player]}>
-                        {links ? <Link href={links.pilots + cell.pick.player}>{pool.players[cell.pick.player]}</Link> : pool.players[cell.pick.player]}
-                      </span>
-                    </>
-                  )}
-                  {(cell?.state === 'clock' || cell?.state === 'open') && (
-                    <span className="cell-meta">
-                      <b>{cell.n}</b>
-                    </span>
-                  )}
-                  {cell?.state === 'clock' && <span className="cell-name">Picking</span>}
-                  {cell?.state === 'skipped' && <span className="cell-name">Skipped</span>}
-                </td>
-              ))}
+                    )}
+                    {cell?.state === 'clock' && <span className="cell-name">Picking</span>}
+                    {cell?.state === 'skipped' && <span className="cell-name">Skipped</span>}
+                    {direction && <span className="pick-direction" data-direction={direction}><Icon name="arrow" /></span>}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -318,6 +361,8 @@ function PickBoard({ pool, links }: { pool: DraftPool; links?: BoardLinks }) {
 
 export function DraftBoard({
   pool,
+  draftOrder,
+  draftRoundOrders,
   captain: own,
   operator = false,
   now,
@@ -330,6 +375,9 @@ export function DraftBoard({
   links,
 }: {
   pool: DraftPool;
+  // For a live season's results, the server exposes the order that was used.
+  draftOrder?: string;
+  draftRoundOrders?: string[][];
   // The squad the viewer captains
   captain?: string;
   // The viewer runs the league, and may act for any squad
@@ -349,7 +397,10 @@ export function DraftBoard({
   links?: BoardLinks;
 }) {
   const [sort, setSort] = useState<'salary' | 'name'>('salary');
-  const [choice, setChoice] = useState<{ player: number; at: number } | null>(null);
+  const [choice, setChoice] = useState<{ player: number; squad: string; turn: number; since?: number } | null>(null);
+  const [fullGrid, setFullGrid] = useState(false);
+  const gridId = useId();
+  const confirmation = useRef<HTMLDivElement>(null);
   const d = pool.draft,
     lot = d?.lot;
   // An operator acts for the squad they choose; left alone, for whichever squad is on the clock
@@ -374,12 +425,34 @@ export function DraftBoard({
   );
   // A choice only stands for the turn it was made on
   const selected =
-    canPick && choice?.at === pool.picks.length && poolIds.includes(choice.player) ? choice.player : undefined;
-  const verb = d?.format === 'auction' ? 'Nominate' : 'Pick';
-  const upcoming: string[] = [];
-  if (d?.format === 'regular')
-    for (let turn = d.pick + 1; turn < d.pick + poolIds.length && upcoming.length < 8; turn++)
-      upcoming.push(turnSquad(pool, turn));
+    canPick &&
+    d.format === 'regular' &&
+    choice &&
+    choice.squad === captain &&
+    choice.turn === d.pick &&
+    choice.since === d.since &&
+    !blocked(pool, choice.squad, choice.player)
+      ? choice.player
+      : undefined;
+  const auction = d?.format === 'auction';
+  const nominationLabel = 'Nominate · ' + auctionOpeningBid + '\u00a0cr';
+  const latest = pool.picks.at(-1);
+  const round = d ? Math.floor(d.pick / pool.squads.length) : 0;
+  const roundOrder = d?.roundOrders?.[round]?.filter((id) =>
+    placesLeft(pool, id) > 0 || pool.picks.some((pick) =>
+      pick.squad === id && pick.turn !== undefined && Math.floor(pick.turn / pool.squads.length) === round),
+  );
+  // Show the next squad assuming this pick is made, skipping squads that would be full.
+  let next: string | undefined;
+  if (d?.format === 'regular' && poolIds.length > 1) {
+    for (let offset = 1; offset <= pool.squads.length * 2; offset++) {
+      const squad = turnSquad(pool, d.pick + offset);
+      if (!squad) break;
+      if (placesLeft(pool, squad) <= Number(squad === d.next)) continue;
+      next = squad;
+      break;
+    }
+  }
   const lotStanding =
     lot && captain
       ? captain === lot.leader
@@ -413,218 +486,228 @@ export function DraftBoard({
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   }, []);
-  return (
-    <div className="draft-room">
-      {(d || (over && outcome && summary) || controls) && (
-        <section className="draft-status" aria-label="Draft status">
-          <div className="draft-status-main" aria-live="polite">
-            {d && !lot && (
-              <>
-                <p className="eyebrow">
-                  {d.format === 'regular'
-                    ? 'Round ' + (Math.floor(d.pick / pool.squads.length) + 1) + ' · Pick ' + (pool.picks.length + 1) + ' of ' + (pool.picks.length + poolIds.length)
-                    : 'Auction · ' + poolIds.length + ' pilots left'}
-                </p>
-                <h2>
-                  <SquadName pool={pool} id={d.next} />
-                  {d.format === 'regular' ? ' is on the clock' : ' nominates next'}
-                  {auto && <small>Auto-pick</small>}
-                  {live && own === d.next && <small>Your turn</small>}
-                </h2>
-              </>
-            )}
-            {lot && (
-              <>
-                <p className="eyebrow">On the block{rated(pool) && ' · Salary ' + pool.salaries[lot.player]}</p>
-                <h2>{pool.players[lot.player]}</h2>
-                <p>
-                  High bid: {lot.bid} {lot.bid === 1 ? 'credit' : 'credits'} from <SquadName pool={pool} id={lot.leader} />
-                </p>
-              </>
-            )}
-            {over && outcome && (
-              <>
-                <p className="eyebrow">{pool.picks.length ? pool.picks.length + ' picks' : 'Pick order not recorded'}</p>
-                <h2>Draft complete</h2>
-              </>
-            )}
-            {d?.format === 'auction' && budget !== undefined && (
-              <p>
-                {operator && captain !== own ? pool.squads.find((t) => t.id === captain)?.name + ' has ' : 'Your squad has '}
-                {budget} credits remaining{canSpend < budget && ', and can bid up to ' + canSpend}.
-              </p>
-            )}
-            {d && live && !!pool.formation?.clock && (
-              <DraftClock key={d.pick + ':' + (lot ? lot.player + ':' + lot.bid : '')} since={d.since ?? 0} seconds={pool.formation.clock} now={now} live={live} call={!!own || operator} lot={!!lot} />
-            )}
-            {lotStanding && <p>{lotStanding}</p>}
+  useEffect(() => {
+    if (selected !== undefined) confirmation.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
+  const yourTurn = !!live && canPick && captain === own;
+  const showActions = canBid || (canPick && selected === undefined) || (operator && live && d) || controls;
+  const canShowGrid = hasPickOrder(pool);
+  const boardSection = (d || (over && outcome)) && (
+    <section className="draft-picks" key="board" data-full-grid={canShowGrid && fullGrid ? true : undefined}>
+      <header className="draft-picks-heading">
+        <h2>{over ? 'Draft results' : 'Draft board'}</h2>
+        {canShowGrid && (
+          <button type="button" className="draft-grid-toggle quiet" aria-controls={gridId} aria-expanded={fullGrid} onClick={() => setFullGrid(!fullGrid)}>
+            {fullGrid ? 'Show squad view' : 'Show full grid'}
+          </button>
+        )}
+      </header>
+      {roundOrder && (
+        <p className="draft-round-order">
+          <strong>Round order</strong>{' '}
+          {roundOrder.map((id, i) => <span key={id}>{i > 0 && ' → '}<SquadName pool={pool} id={id} /></span>)}
+        </p>
+      )}
+      <PickBoard pool={pool} links={over ? links : undefined} id={gridId} draftOrder={draftOrder} draftRoundOrders={draftRoundOrders} />
+      <SquadPicks pool={pool} initial={captain ?? d?.next} />
+    </section>
+  );
+  const poolSection = !over && (poolIds.length > 0 || !d) && (
+    <section className="draft-pool" key="pool">
+      <header className="draft-pool-head">
+        <h2>Player pool</h2>
+        {poolIds.length > 0 && <span className="roster-count">{poolIds.length} left</span>}
+        {poolIds.length > 1 && rated(pool) && (
+          <div className="sort-toggle" role="group" aria-label="Sort pilots by">
+            {(['salary', 'name'] as const).map((key) => (
+              <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}>
+                {key === 'salary' ? 'Salary' : 'Name'}
+              </button>
+            ))}
           </div>
-          {upcoming.length > 0 && (
-            <div className="draft-order">
-              <span className="eyebrow">Up next</span>
-              <ol>
-                {upcoming.map((id, i) => {
-                  const name = pool.squads.find((t) => t.id === id)!.name;
-                  return (
-                    <li key={i} data-hue={hue(pool, id)} title={name} aria-label={name}>
-                      {initials(name)}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
-          <div className="draft-actions">
-            {selected !== undefined && d && (
-              <>
-                {d.format === 'regular' ? (
+        )}
+      </header>
+      {poolIds.length ? (
+        <ul className="pilot-cards">
+          {poolIds.map((id) => {
+            let reason = evaluating ? blocked(pool, evaluating, id) : undefined;
+            if (lot) reason = undefined;
+            else if (!reason && auction && evaluating && spendable(pool, evaluating) < auctionOpeningBid)
+              reason = { message: 'This squad has no credits left to open the bidding.', brief: 'Budget spent' };
+            const onBlock = lot?.player === id;
+            const state = onBlock ? 'lot' : reason ? 'blocked' : selected === id ? 'chosen' : undefined;
+            return (
+              <li key={id} className="pilot-card" data-state={state}>
+                <span className="pilot-name" title={pool.players[id]}>
+                  {pool.players[id]}
+                </span>
+                {rated(pool) && (
+                  <span className="pilot-salary" aria-label={'Salary ' + (pool.salaries[id] ?? 'unrated')}>
+                    {pool.salaries[id] ?? '–'}
+                  </span>
+                )}
+                {onBlock && <span className="pilot-note">On the block</span>}
+                {reason && (
+                  <span className="pilot-note" title={reason.message}>
+                    {reason.brief}
+                  </span>
+                )}
+                {/* A captain's card always carries its button, so the cards keep their size between turns */}
+                {d && captain && !reason && !onBlock && (auction && canPick ? (
                   <DraftAction
-                    {...actionProps}
-                    action="pick"
-                    weight="primary"
-                    label={'Confirm ' + pool.players[selected]}
-                    player={selected}
-                  />
-                ) : (
-                  <DraftAction
-                    key={selected}
                     {...actionProps}
                     action="nominate"
-                    weight="primary"
-                    label={'Nominate ' + pool.players[selected]}
-                    bidLabel="Opening bid"
-                    player={selected}
-                    minimum={1}
-                    limit={canSpend}
+                    label={nominationLabel}
+                    ariaLabel={'Nominate ' + pool.players[id] + ' for ' + auctionOpeningBid + ' credit'}
+                    player={id}
                   />
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canPick}
+                    aria-label={(selected === id ? 'Cancel selection of' : auction ? 'Nominate' : 'Pick') + ' ' + pool.players[id]}
+                    aria-pressed={live && !auction ? selected === id : undefined}
+                    onClick={() =>
+                      d.format === 'regular' && !live
+                        ? onMove!('pick', id, 0)
+                        : setChoice(selected === id ? null : { player: id, squad: captain, turn: d.pick, since: d.since })
+                    }
+                  >
+                    {selected === id ? 'Cancel' : auction ? nominationLabel : 'Pick'}
+                  </button>
+                ))}
+                {selected === id && (
+                  <div className="pilot-confirmation" ref={confirmation}>
+                    <DraftAction {...actionProps} action="pick" weight="primary" label={'Confirm ' + pool.players[id]} player={id} />
+                  </div>
                 )}
-                <button type="button" className="quiet" onClick={() => setChoice(null)}>
-                  Cancel
-                </button>
-              </>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p>No pilots are in the draft pool yet.</p>
+      )}
+    </section>
+  );
+  return (
+    <div className="draft-room" data-format={d?.format}>
+      {(d || (over && outcome && summary) || controls) && (
+        <section className="draft-status" aria-label="Draft status" data-live={d && live ? true : undefined} data-your-turn={yourTurn || undefined}>
+          <div className="draft-status-turn">
+            <div className="draft-status-main" aria-live="polite">
+              {d && !lot && (
+                <>
+                  <p className="eyebrow">
+                    {d.format === 'regular'
+                      ? 'Round ' + (Math.floor(d.pick / pool.squads.length) + 1) + ' · Pick ' + (pool.picks.length + 1) + ' of ' + (pool.picks.length + poolIds.length)
+                      : 'Auction · ' + poolIds.length + ' pilots left'}
+                  </p>
+                  <h2>
+                    {yourTurn ? (d.format === 'regular' ? 'Your turn to pick' : 'Your turn to nominate') : (
+                      <><SquadName pool={pool} id={d.next} />{d.format === 'regular' ? ' is on the clock' : ' nominates next'}</>
+                    )}
+                    {auto && <small>Auto-pick</small>}
+                  </h2>
+                  {yourTurn && <p><SquadName pool={pool} id={d.next} /></p>}
+                </>
+              )}
+              {lot && (
+                <>
+                  <p className="eyebrow">On the block{rated(pool) && ' · Salary ' + pool.salaries[lot.player]}</p>
+                  <h2>{pool.players[lot.player]}</h2>
+                  <p>
+                    High bid: {lot.bid} {lot.bid === 1 ? 'credit' : 'credits'} from <SquadName pool={pool} id={lot.leader} />
+                  </p>
+                </>
+              )}
+              {over && outcome && (
+                <>
+                  <p className="eyebrow">{pool.picks.length ? pool.picks.length + ' picks' : 'Pick order not recorded'}</p>
+                  <h2>Draft complete</h2>
+                </>
+              )}
+              {auction && budget !== undefined && (
+                <p>
+                  {budget} credits left{canSpend < budget && ' · Max bid ' + canSpend}
+                </p>
+              )}
+              {lotStanding && <p>{lotStanding}</p>}
+            </div>
+            {d && live && !!pool.formation?.clock && (
+              <DraftClock
+                key={d.pick + ':' + d.since + ':' + (lot ? lot.player + ':' + lot.bid : '')}
+                since={d.since ?? 0}
+                seconds={pool.formation.clock}
+                now={now}
+                live={live}
+                call={!!own || operator}
+                action={lot ? 'raise' : auction ? 'nominate' : 'pick'}
+              />
             )}
-            {canBid && !lotStanding && (
-              <>
-                {[1, 5]
-                  .filter((step) => lot!.bid + step <= canSpend)
-                  .map((step) => (
+          </div>
+          {d && (next || latest || lot) && (
+            <div className="draft-status-summary" aria-live="polite">
+              {next && <p><span>Up next</span> <SquadName pool={pool} id={next} /></p>}
+              {lot && <p><span>Nominated by</span> <SquadName pool={pool} id={d.next} /></p>}
+              {latest && <p><span>Latest pick</span> <strong>{pool.players[latest.player]}</strong> · <SquadName pool={pool} id={latest.squad} />{latest.price !== undefined && ' · ' + latest.price + ' cr'}</p>}
+            </div>
+          )}
+          {showActions && (
+            <div className="draft-actions">
+              {lot && canBid && (
+                <>
+                  {!lotStanding &&
+                    [1, 5]
+                      .filter((step) => lot.bid + step <= canSpend)
+                      .map((step) => (
+                        <DraftAction
+                          key={'quick:' + lot.player + ':' + lot.bid + ':' + step}
+                          {...actionProps}
+                          action="bid"
+                          weight={step === 1 ? 'primary' : 'default'}
+                          label={'Bid ' + (lot.bid + step)}
+                          player={lot.player}
+                          amount={lot.bid + step}
+                        />
+                      ))}
+                  <DraftAction {...actionProps} action="passBid" label="Pass" player={lot.player} />
+                  {!lotStanding && (
                     <DraftAction
-                      key={lot!.bid + ':' + step}
+                      key={'custom:' + lot.player + ':' + lot.bid}
                       {...actionProps}
                       action="bid"
-                      weight={step === 1 ? 'primary' : 'default'}
-                      label={'Bid ' + (lot!.bid + step)}
-                      player={lot!.player}
-                      amount={lot!.bid + step}
+                      label="Raise bid"
+                      player={lot.player}
+                      minimum={lot.bid + 1}
+                      limit={canSpend}
                     />
-                  ))}
-                <DraftAction
-                  key={lot!.bid}
-                  {...actionProps}
-                  action="bid"
-                  label="Raise bid"
-                  player={lot!.player}
-                  minimum={lot!.bid + 1}
-                  limit={canSpend}
-                />
-              </>
-            )}
-            {canBid && (
-              <DraftAction {...actionProps} action="passBid" label="Pass on this pilot" player={lot!.player} weight="default" />
-            )}
-            {canPick && selected === undefined && (
-              <DraftAction {...actionProps} action="skipTurn" label="Skip this turn" weight="default" />
-            )}
-            {operator && live && d && (
-              <label className="act-as">
-                Acting for
-                <select value={actFor} onChange={(e) => setActFor(e.target.value)}>
-                  <option value="">{own ? 'My own squad' : 'The squad on the clock'}</option>
-                  {pool.squads.filter((t) => t.id !== own).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </label>
-            )}
-            {controls}
-          </div>
+                  )}
+                </>
+              )}
+              {canPick && selected === undefined && (
+                <DraftAction {...actionProps} action="skipTurn" label="Skip this turn" weight="quiet" />
+              )}
+              {operator && live && d && (
+                <label className="act-as">
+                  Acting for
+                  <select value={actFor} onChange={(e) => setActFor(e.target.value)}>
+                    <option value="">{own ? 'My own squad' : 'The squad on the clock'}</option>
+                    {pool.squads.filter((t) => t.id !== own).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {controls}
+            </div>
+          )}
         </section>
       )}
       <div
         ref={columns}
-        className={'draft-columns' + (d && poolIds.length ? '' : ' single')}
+        className={'draft-columns' + (boardSection && poolSection ? '' : ' single')}
         style={{ ['--board-min' as string]: 'calc(3.75rem + ' + pool.squads.length + ' * 5.25rem)' }}
       >
-        {(d || (over && outcome)) && (
-          <section className="draft-picks">
-            <h2>{over ? 'Draft results' : 'Draft board'}</h2>
-            <PickBoard pool={pool} links={over ? links : undefined} />
-            <SquadPicks pool={pool} initial={captain ?? d?.next} />
-          </section>
-        )}
-        {!over && (poolIds.length > 0 || !d) && (
-          <section className="draft-pool">
-            <header className="draft-pool-head">
-              <h2>Player pool</h2>
-              {poolIds.length > 0 && <span className="roster-count">{poolIds.length} left</span>}
-              {poolIds.length > 1 && rated(pool) && (
-                <div className="sort-toggle" role="group" aria-label="Sort pilots by">
-                  {(['salary', 'name'] as const).map((key) => (
-                    <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}>
-                      {key === 'salary' ? 'Salary' : 'Name'}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </header>
-            {poolIds.length ? (
-              <ul className="pilot-cards">
-                {poolIds.map((id) => {
-                  let reason = evaluating ? blocked(pool, evaluating, id) : undefined;
-                  if (lot) reason = undefined;
-                  else if (!reason && d?.format === 'auction' && evaluating && spendable(pool, evaluating) < 1)
-                    reason = { message: 'This squad has no credits left to open the bidding.', brief: 'Budget spent' };
-                  const onBlock = lot?.player === id;
-                  const state = onBlock ? 'lot' : reason ? 'blocked' : selected === id ? 'chosen' : undefined;
-                  return (
-                    <li key={id} className="pilot-card" data-state={state}>
-                      <span className="pilot-name" title={pool.players[id]}>
-                        {pool.players[id]}
-                      </span>
-                      {rated(pool) && (
-                        <span className="pilot-salary" aria-label={'Salary ' + (pool.salaries[id] ?? 'unrated')}>
-                          {pool.salaries[id] ?? '–'}
-                        </span>
-                      )}
-                      {onBlock && <span className="pilot-note">On the block</span>}
-                      {reason && (
-                        <span className="pilot-note" title={reason.message}>
-                          {reason.brief}
-                        </span>
-                      )}
-                      {/* A captain's card always carries its button, so the cards keep their size between turns */}
-                      {d && captain && !reason && !onBlock && (
-                        <button
-                          type="button"
-                          disabled={!canPick}
-                          aria-label={verb + ' ' + pool.players[id]}
-                          aria-pressed={live || d!.format === 'auction' ? selected === id : undefined}
-                          onClick={() =>
-                            d!.format === 'regular' && !live
-                              ? onMove!('pick', id, 0)
-                              : setChoice({ player: id, at: pool.picks.length })
-                          }
-                        >
-                          {verb}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p>No pilots are in the draft pool yet.</p>
-            )}
-          </section>
-        )}
+        {d && captain ? [poolSection, boardSection] : [boardSection, poolSection]}
       </div>
     </div>
   );
@@ -632,7 +715,7 @@ export function DraftBoard({
 
 // Counts down the time a squad has to pick, or a bid has to be beaten. When it runs out, the browser of
 // anyone entitled to act calls time, and the server does the rest once it agrees the time has passed.
-function DraftClock({ since, seconds, now, live, call, lot }: { since: number; seconds: number; now?: number; live: Live; call: boolean; lot: boolean }) {
+function DraftClock({ since, seconds, now, live, call, action }: { since: number; seconds: number; now?: number; live: Live; call: boolean; action: 'pick' | 'nominate' | 'raise' }) {
   // How far the viewer's clock is from the server's, taken once when the page arrives
   const [skew] = useState(() => (now ? now - Date.now() : 0));
   const [left, setLeft] = useState(() => Math.ceil((since + seconds * 1000 - (now ?? Date.now())) / 1000));
@@ -654,7 +737,7 @@ function DraftClock({ since, seconds, now, live, call, lot }: { since: number; s
   return (
     <p className="draft-clock" data-low={shown <= 10 ? 'true' : undefined} role="timer">
       <b>{Math.floor(shown / 60)}:{String(shown % 60).padStart(2, '0')}</b>
-      {shown > 0 ? (lot ? ' to beat this bid' : ' to pick') : lot ? ' Sold' : ' Time is up'}
+      <span>{shown > 0 ? 'to ' + action : 'Time is up'}</span>
     </p>
   );
 }

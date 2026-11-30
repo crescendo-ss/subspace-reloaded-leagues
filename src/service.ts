@@ -25,6 +25,7 @@ function only<T extends object, K extends keyof T>(source: T, fields: readonly K
   return Object.fromEntries(fields.filter((field) => source[field] !== undefined).map((field) => [field, source[field]])) as Pick<T, K>;
 }
 export function publicSeason(s: StoredSeason, league: League) {
+  const draft = s.draft ?? s.lastDraft;
   return {
     ...only(s, seasonFields),
     // Where the season's pages live, and whether it is still being played
@@ -37,6 +38,8 @@ export function publicSeason(s: StoredSeason, league: League) {
     canSignUp: canSignUp(s),
     // A finished draft can be reopened while the one it ended is still on record
     draftReopenable: !!s.lastDraft,
+    draftOrder: draft?.format === 'regular' ? draft.order : undefined,
+    draftRoundOrders: s.lastDraft?.roundOrders,
     // Signing in is Reloaded's single sign-on; the local demo has its own account picker instead
     accountPath: (configuration().demo ? '/account' : '/auth/login') + '?next=' + encodeURIComponent('/' + league.slug + '/' + s.slug),
     squads: s.squads.map((t) => ({ ...only(t, squadFields), slug: t.slug! })),

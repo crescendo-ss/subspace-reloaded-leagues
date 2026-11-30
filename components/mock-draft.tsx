@@ -2,7 +2,7 @@
 // The mock draft: a private draft in the visitor's own browser, run by the same engine as the live one.
 // Nothing here is sent to the server.
 import { useEffect, useState } from 'react';
-import { startDraft, move, type DraftPool, type DraftFormat, type DraftMove } from '@/src/draft';
+import { startDraft, move, orders, rated, type DraftPool, type DraftFormat, type DraftMove } from '@/src/draft';
 import { autoPickers, defaultAutoPicker } from '@/src/autopick';
 import { DraftBoard } from './draft-room';
 
@@ -116,8 +116,9 @@ export function MockDraft({ initial, practice }: { initial: DraftPool; practice:
               <label>
                 Pick order
                 <select name="order" defaultValue={setup.order}>
-                  <option value="snake">Snake</option>
-                  <option value="linear">Same order each round</option>
+                  {Object.entries(orders).map(([id, order]) => (
+                    <option key={id} value={id} disabled={id === 'salary' && !rated(initial)}>{order.label}</option>
+                  ))}
                 </select>
               </label>
               <label>

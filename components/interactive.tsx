@@ -12,6 +12,7 @@ export function CommandForm({
   revision = 0,
   command,
   label,
+  ariaLabel,
   children,
   fields = {},
   weight = 'default',
@@ -20,6 +21,7 @@ export function CommandForm({
   revision?: number;
   command: CommandName;
   label: string;
+  ariaLabel?: string;
   children?: ReactNode;
   fields?: Record<string, string>;
   // 'signup' is the site's one moving button: see button.signup in the stylesheet
@@ -57,7 +59,7 @@ export function CommandForm({
         <input type="hidden" key={name} name={name} value={value} />
       ))}
       {children}
-      <button className={weight === 'default' ? undefined : weight} disabled={pending}>
+      <button className={weight === 'default' ? undefined : weight} aria-label={pending ? undefined : ariaLabel} disabled={pending}>
         {pending ? 'Saving…' : label}
       </button>
       {result.message && (

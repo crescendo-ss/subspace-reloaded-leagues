@@ -73,6 +73,60 @@ test('snake picks record their turn, and best-available auto-pick takes the high
   assert.equal(s.draft.next, ids[0]);
   assert.equal(best(s, ids[0]), undefined);
 });
+test('salary-order drafts rank the full roster once a round and rebuild later rounds after undo', () => {
+  const s = pool(3);
+  const [a, b, c] = s.squads.map((squad) => squad.id);
+  const draftAt = new Date(Date.now() + 86_400_000).toISOString();
+  apply(s, op, 'setDraftDate', { opensAt: draftAt });
+  assert.throws(() => apply(s, op, 'setFormation', { method: 'salary', salaries: 'no' }), /Turn on salaries/);
+  apply(s, op, 'setFormation', { method: 'salary' });
+  assert.equal(s.draftAt, draftAt);
+  delete s.salaries[1];
+  assert.throws(() => apply(s, op, 'draft'), /including captains/);
+  for (const [player, salary] of [[1, 5], [3, 2], [5, 3], [6, 1], [8, 20]]) {
+    apply(s, op, 'salary', { player, salary });
+  }
+  apply(s, op, 'assign', { player: 7, squad: c });
+  apply(s, op, 'draft');
+  // Captain 3 is cheapest, but his preassigned pilot makes his squad the most expensive.
+  assert.deepEqual(s.draft.roundOrders, [[a, b, c]]);
+  assert.equal(turnSquad(s, 3), undefined);
+  assert.throws(() => apply(s, actor(3), 'pick', { player: 4 }), /Wait for your squad/);
+  apply(s, actor(1), 'pick', { player: 4 });
+  apply(s, actor(2), 'pick', { player: 5 });
+  assert.equal(s.draft.next, c);
+  apply(s, actor(3), 'pick', { player: 6 });
+  // Squads B and C are now tied at 11. The configured order gives B the first turn.
+  assert.deepEqual(s.draft.roundOrders, [[a, b, c], [b, c, a]]);
+  assert.equal(s.draft.next, b);
+  apply(s, op, 'endDraft');
+  assert.deepEqual(s.lastDraft.roundOrders, [[a, b, c], [b, c, a]]);
+  apply(s, op, 'reopenDraft');
+  assert.equal(s.draft.next, b);
+  apply(s, op, 'undoPick');
+  assert.deepEqual(s.draft.roundOrders, [[a, b, c]]);
+  assert.equal(s.draft.next, c);
+  apply(s, actor(3), 'pick', { player: 8 });
+  assert.deepEqual(s.draft.roundOrders, [[a, b, c], [b, a, c]]);
+});
+test('salary order gives each squad a turn across a round boundary and skips full squads', () => {
+  const s = pool();
+  const [a, b] = s.squads.map((squad) => squad.id);
+  apply(s, op, 'setFormation', { method: 'salary', squadSize: '4' });
+  apply(s, op, 'assign', { player: 8, squad: a });
+  apply(s, op, 'assign', { player: 9, squad: b });
+  apply(s, op, 'draft');
+  apply(s, actor(1), 'pick', { player: 3 });
+  apply(s, actor(2), 'skipTurn');
+  assert.equal(s.draft.next, b);
+  apply(s, actor(2), 'skipTurn');
+  assert.equal(s.draft.next, a);
+  apply(s, actor(1), 'pick', { player: 4 });
+  apply(s, actor(2), 'pick', { player: 5 });
+  assert.equal(s.draft.next, b);
+  apply(s, actor(2), 'pick', { player: 6 });
+  assert.equal(s.draftFinished, true);
+});
 test('operators appoint, replace and remove captains from the pilots who enlisted', () => {
   const s = season({ name: 'Captains' });
   for (let id = 1; id <= 5; id++) apply(s, actor(id), 'enlist');
@@ -112,12 +166,16 @@ test('auction settles only after eligible challengers pass or run out of credits
   const s = pool(3);
   apply(s, op, 'draft', { format: 'auction', budget: 20 });
   const mock = structuredClone(s);
+  // Even a client that still sends an opening amount starts the lot at one credit.
   move(mock, s.squads[0].id, 'nominate', 4, 20);
-  assert.equal(mock.picks[0].price, 20);
+  assert.equal(mock.draft.lot.bid, 1);
+  for (const squad of s.squads.slice(1)) move(mock, squad.id, 'passBid', 4);
+  assert.equal(mock.picks[0].price, 1);
   assert.equal(s.picks.length, 0);
-  apply(s, actor(1), 'nominate', { player: 4, amount: 3 });
+  apply(s, actor(1), 'nominate', { player: 4 });
+  assert.equal(s.draft.lot.bid, 1);
   assert.throws(() => apply(s, actor(2), 'bid', { player: 4, amount: 21 }), /can spend/);
-  assert.throws(() => apply(s, actor(2), 'bid', { player: 4, amount: 3 }), /Raise/);
+  assert.throws(() => apply(s, actor(2), 'bid', { player: 4, amount: 1 }), /Raise/);
   apply(s, actor(2), 'bid', { player: 4, amount: 5 });
   apply(s, actor(3), 'passBid', { player: 4 });
   assert.throws(() => apply(s, actor(3), 'bid', { player: 4, amount: 8 }), /passed/);
@@ -129,7 +187,7 @@ test('auction settles only after eligible challengers pass or run out of credits
   const db = await testStore(t);
   await db.insert(s);
   const seen = (await db.read(s.id)).revision;
-  await db.edit(s.id, (live) => apply(live, actor(2), 'nominate', { player: 5, amount: 1 }));
+  await db.edit(s.id, (live) => apply(live, actor(2), 'nominate', { player: 5 }));
   // A bid is checked by the draft against the bid as it stands, so a page one move behind is not turned
   // away for that alone. Ending the draft from a page that far behind still is.
   await db.edit(s.id, (live) => checkRevision(live, actor(3), seen, 'bid', { player: '5' }));
@@ -330,9 +388,9 @@ test('an auction holds back a credit for each place still to fill, and a clock s
   // Without salaries a draft needs none
   apply(s, op, 'draft');
   assert.equal(s.draft.format, 'auction');
+  apply(s, actor(1), 'nominate', { player: 3 });
   // Two places to fill: nine of the ten credits may go on the first
-  assert.throws(() => apply(s, actor(1), 'nominate', { player: 3, amount: 10 }), /can spend/);
-  apply(s, actor(1), 'nominate', { player: 3, amount: 4 });
+  assert.throws(() => apply(s, actor(2), 'bid', { player: 3, amount: 10 }), /can spend/);
   apply(s, actor(2), 'bid', { player: 3, amount: 5 });
   assert.throws(() => apply(s, actor(1), 'clockOut'), /no clock/);
   s.formation.clock = 20;

@@ -5,14 +5,14 @@ export type DraftFormat = 'regular' | 'auction';
 // `turn` is the draft turn a regular pick was made on, so the board can place it in its round. `at` is the
 // turn an auction lot was nominated on, which is what undoing it goes back to.
 export type Pick = { squad: string; player: number; salary: number; price?: number; turn?: number; at?: number };
-// Pick orders for a regular draft: the seat that acts on a turn. Squads stand in draft order, so a seat is
-// an index into them. Add an entry to offer another order.
+// A seat is an index into the squad list or the salary order saved for the round.
 export const orders: Record<string, { label: string; seat: (turn: number, seats: number) => number }> = {
   snake: {
     label: 'Snake',
     seat: (turn, seats) => (Math.floor(turn / seats) % 2 ? seats - 1 - (turn % seats) : turn % seats),
   },
   linear: { label: 'Same order each round', seat: (turn, seats) => turn % seats },
+  salary: { label: 'Lowest total salary first', seat: (turn, seats) => turn % seats },
 };
 export interface Draft {
   format: DraftFormat;
@@ -20,6 +20,8 @@ export interface Draft {
   next: string;
   budget: number;
   order: string;
+  // Salary-based drafts keep each round's order, including the slots of full squads.
+  roundOrders?: string[][];
   skips: number;
   lot: { player: number; bid: number; leader: string; passed: string[] } | null;
   // When the squad on the clock, or the standing bid, began waiting
@@ -76,6 +78,9 @@ export function available(pool: DraftPool) {
     .map(Number)
     .filter((id) => !rostered.has(id));
 }
+export function rosterSalary(pool: DraftPool, roster: readonly number[]) {
+  return roster.reduce((sum, id) => sum + (pool.salaries[id] ?? 0), 0);
+}
 // Places a squad still has to fill. Without a squad size there is no limit.
 export function placesLeft(pool: DraftPool, squad: string) {
   const size = pool.formation?.squadSize;
@@ -113,6 +118,13 @@ export function startDraft(pool: DraftPool, format: string, budget: number, orde
   requireDraft(Object.hasOwn(orders, order), 'Choose a supported pick order.');
   requireDraft(format === 'regular' || format === 'auction', 'Choose a supported draft format.');
   requireDraft(Number.isSafeInteger(budget) && budget > 0, 'Enter a positive whole-number budget.');
+  if (format === 'regular' && order === 'salary') {
+    requireDraft(rated(pool), 'Salary order requires pilot salaries.');
+    requireDraft(
+      pool.squads.every((squad) => squad.roster.every((id) => Number.isSafeInteger(pool.salaries[id]))),
+      'Set a salary for every rostered pilot, including captains, before opening a salary-order draft.',
+    );
+  }
   requireDraft(
     !rated(pool) || available(pool).every((id) => Number.isSafeInteger(pool.salaries[id])),
     'Set a salary for every available pilot first.',
@@ -122,17 +134,31 @@ export function startDraft(pool: DraftPool, format: string, budget: number, orde
   pool.lastDraft = null;
   seat(pool);
 }
-// The squad that acts on a turn
+// Salary order for a future round is only known once the preceding round ends.
 export function turnSquad(pool: DraftPool, turn: number) {
   const d = pool.draft!,
     seats = pool.squads.length;
-  return pool.squads[d.format === 'regular' ? (orders[d.order] ?? orders.linear).seat(turn, seats) : turn % seats].id;
+  const index = d.format === 'regular' ? (orders[d.order] ?? orders.linear).seat(turn, seats) : turn % seats;
+  if (d.format === 'regular' && d.order === 'salary') return d.roundOrders?.[Math.floor(turn / seats)]?.[index];
+  return pool.squads[index].id;
 }
 // Settle on the turn in hand, passing over squads that are full. They have no turn.
 function seat(pool: DraftPool) {
   const d = pool.draft!;
-  for (let passed = 0; passed <= pool.squads.length * 2; passed++, d.pick++) {
-    d.next = turnSquad(pool, d.pick);
+  const seats = pool.squads.length;
+  for (let passed = 0; passed <= seats * 2; passed++, d.pick++) {
+    if (d.format === 'regular' && d.order === 'salary') {
+      const round = Math.floor(d.pick / seats);
+      const roundOrders = (d.roundOrders ??= []);
+      if (!roundOrders[round]) {
+        // Sorting is stable, so equal totals follow the operator's draft order.
+        roundOrders[round] = pool.squads
+          .map((squad) => ({ id: squad.id, salary: rosterSalary(pool, squad.roster) }))
+          .sort((a, b) => a.salary - b.salary)
+          .map((squad) => squad.id);
+      }
+    }
+    d.next = turnSquad(pool, d.pick)!;
     if (placesLeft(pool, d.next)) break;
   }
   d.since = Date.now();
@@ -166,6 +192,7 @@ export function undoPick(pool: DraftPool) {
   const team = pool.squads.find((t) => t.id === last.squad);
   if (team) team.roster = team.roster.filter((id) => id !== last.player);
   d.pick = last.turn ?? last.at ?? Math.max(0, d.pick - 1);
+  if (d.roundOrders) d.roundOrders = d.roundOrders.slice(0, Math.floor(d.pick / pool.squads.length) + 1);
   d.skips = 0;
   seat(pool);
 }
@@ -173,11 +200,11 @@ function advanceTurn(pool: DraftPool, skipped: boolean) {
   const d = pool.draft!;
   d.lot = null;
   d.skips = skipped ? d.skips + 1 : 0;
-  // A snake reverses at each end, so a full two rounds visits every squad.
+  // An order that changes between rounds can repeat a squad across the boundary.
   if (
     !available(pool).length ||
     !pool.squads.some((t) => placesLeft(pool, t.id) > 0) ||
-    d.skips >= pool.squads.length * (d.format === 'regular' && d.order === 'snake' ? 2 : 1)
+    d.skips >= pool.squads.length * (d.format === 'regular' && (d.order === 'snake' || d.order === 'salary') ? 2 : 1)
   ) {
     end(pool, true);
     return;
@@ -209,6 +236,7 @@ export function clockOut(pool: DraftPool, choose: (pool: DraftPool, squad: strin
   else award(pool, d.next, player);
 }
 export type DraftMove = 'pick' | 'nominate' | 'bid' | 'passBid' | 'skipTurn';
+export const auctionOpeningBid = 1;
 export function move(pool: DraftPool, squad: string, action: DraftMove, player = 0, amount = 0) {
   const d = pool.draft;
   requireDraft(d && pool.squads.some((t) => t.id === squad), 'Only a participating captain can act.', 403);
@@ -227,10 +255,10 @@ export function move(pool: DraftPool, squad: string, action: DraftMove, player =
     }
     requireDraft(action === 'nominate', 'Nominate a pilot.');
     requireDraft(
-      Number.isSafeInteger(amount) && amount >= 1 && amount <= spendable(pool, squad),
-      'Opening bid must be within what your squad can spend.',
+      spendable(pool, squad) >= auctionOpeningBid,
+      'Your squad has no credits left to open the bidding.',
     );
-    d.lot = { player, bid: amount, leader: squad, passed: [] };
+    d.lot = { player, bid: auctionOpeningBid, leader: squad, passed: [] };
     d.since = Date.now();
   } else {
     const lot = d.lot;

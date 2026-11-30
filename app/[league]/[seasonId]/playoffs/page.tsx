@@ -1,5 +1,6 @@
 import { methodOf } from '@/src/formation';
-import type { Formation } from '@/src/types';
+import { auctionOpeningBid } from '@/src/draft';
+import type { SeasonView } from '@/src/service';
 import { playoffPicture, trials } from '@/src/projection';
 import { seasonMetadata } from '@/app/seo';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
@@ -137,92 +138,88 @@ export default async function Playoffs(props: LeaguePage) {
   );
 }
 
-// The rules the site applies, in the order a season meets them
-function Rules({ s, byes }: { s: { playoffSpots: number; format: string; bestOf: number; minPerTeam: number; reviewTrades: boolean; rules?: { id: string; title: string; body: string }[]; formation: Formation }; byes: number }) {
+function Rules({ s, byes }: { s: SeasonView; byes: number }) {
+  const method = methodOf(s);
+  const leagueRules = s.rules ?? [];
+  const draftLimits = method.kind === 'live' ? [
+    method.draft?.format === 'auction' && (s.formation.credits ?? 100) + ' credits per squad. Nominations open at ' + auctionOpeningBid + ' credit.',
+    s.formation.squadSize && s.formation.squadSize + ' pilots per squad.',
+    s.formation.salaries !== false && s.formation.cap && 'Total salary for the first ' + s.formation.cap.picks + ' picks is capped at ' + s.formation.cap.salary + '.',
+    s.formation.clock && s.formation.clock + ' seconds per ' + (method.draft?.format === 'auction' ? 'nomination or bid' : 'pick') + '.',
+  ].filter((limit) => typeof limit === 'string') : [];
+
   return (
-    <dl className="rules" id="rules">
-      {/* The league's own rules come first: they are what a pilot has to meet before any of the rest applies */}
-      <LeagueRuleRows rules={s.rules ?? []} />
-      <div>
-        <dt>Squads</dt>
-        <dd>
-          {methodOf(s).label}: {methodOf(s).summary.toLowerCase()}.
-          {methodOf(s).draft?.format === 'auction' && ' Each squad has ' + (s.formation.credits ?? 100) + ' credits.'}
-          {methodOf(s).kind === 'live' && !!s.formation.squadSize && ' Squads fill to ' + s.formation.squadSize + ' pilots.'}
-          {methodOf(s).kind === 'live' && s.formation.salaries !== false && !!s.formation.cap && ' A squad’s first ' + s.formation.cap.picks + ' picks may total at most ' + s.formation.cap.salary + ' salary.'}
-          {methodOf(s).kind === 'live' && !!s.formation.clock && ' A squad has ' + s.formation.clock + ' seconds to pick.'}
-        </dd>
-      </div>
-      <div>
-        <dt>Standings</dt>
-        <dd>
-          Squads are ranked on their regular-season win–loss record: most wins first, then fewest losses. A draw
-          counts as neither. Playoff games do not count.
-        </dd>
-      </div>
-      <div>
-        <dt>Tie-breaks</dt>
-        <dd>
-          Squads with the same record are separated in this order:
-          <ol>
-            <li>Head-to-head: most wins in the matches between the squads that are level. Any still level are compared again on the matches between just those squads.</li>
-            <li>Kill differential across the regular season</li>
-            <li>Squad name, in alphabetical order</li>
-          </ol>
-        </dd>
-      </div>
-      <div>
-        <dt>Who qualifies</dt>
-        <dd>
-          The top {s.playoffSpots} squads in the regular-season standings, once every regular-season match has
-          a result.
-        </dd>
-      </div>
-      <div>
-        <dt>Seeding</dt>
-        <dd>
-          Seeds follow the final standings and are fixed when the bracket is set. The highest seed meets the
-          lowest, so the top two can only meet in the final.
-          {byes > 0 && <> With {s.playoffSpots} qualifiers, the top {byes === 1 ? 'seed skips' : byes + ' seeds skip'} the first round.</>}
-        </dd>
-      </div>
-      <div>
-        <dt>Format</dt>
-        <dd>
-          {s.format === 'double'
-            ? 'Double elimination: a squad is out after losing two series. If the winner of the losers’ bracket beats the unbeaten finalist, a deciding series is played.'
-            : 'Single elimination: losing a series ends a squad’s playoffs.'}{' '}
-          {s.bestOf === 1
-            ? 'Each series is a single game.'
-            : 'Each series is best of ' + s.bestOf + ', won by the first squad to ' + (s.bestOf + 1) / 2 + ' wins.'}{' '}
-          A drawn game counts for neither squad and the series plays on.
-        </dd>
-      </div>
-      <div>
-        <dt>Clinched and eliminated</dt>
-        <dd>
-          A squad is marked as clinched once no remaining result can drop it out of the top {s.playoffSpots},
-          and eliminated once none can lift it in.
-        </dd>
-      </div>
-      <div>
-        <dt>Trades</dt>
-        <dd>
-          Trades are allowed, one pilot for one pilot. A captain offers one of their pilots for one of another
-          squad’s, and the other captain accepts or declines.{' '}
-          {s.reviewTrades
-            ? 'An accepted trade takes effect once a league operator approves it.'
-            : 'An accepted trade takes effect at once; operators do not review it.'}{' '}
-          Captains cannot be traded, and no trade can be made while a draft is running.
-        </dd>
-      </div>
-      <div>
-        <dt>Releases</dt>
-        <dd>
-          A captain can release a pilot from their squad at any time outside a draft, as long as the squad keeps
-          at least {s.minPerTeam} pilots for any match already booked.
-        </dd>
-      </div>
-    </dl>
+    <div className="season-rules" id="rules">
+      {leagueRules.length > 0 && (
+        <>
+          <h3>League rules</h3>
+          <dl className="rules"><LeagueRuleRows rules={leagueRules} /></dl>
+          <h3>Competition settings</h3>
+        </>
+      )}
+      <dl className="rules">
+        <div>
+          <dt>Squad formation</dt>
+          <dd>
+            <p><strong>{method.label}.</strong> {method.summary}.</p>
+            {draftLimits.length > 0 && <ul>{draftLimits.map((limit) => <li key={limit}>{limit}</li>)}</ul>}
+          </dd>
+        </div>
+        <div>
+          <dt>Standings</dt>
+          <dd>
+            <p>Each squad plays every opponent. Regular-season standings rank squads by most wins, then fewest losses. Draws count as neither. Break ties in this order.</p>
+            <ol>
+              <li><strong>Head-to-head wins.</strong> Recheck the results among squads that remain tied.</li>
+              <li><strong>Kill differential</strong> across the regular season.</li>
+              <li><strong>Squad name</strong> in alphabetical order.</li>
+            </ol>
+          </dd>
+        </div>
+        <div>
+          <dt>Playoff seeding</dt>
+          <dd>
+            <p>The top <strong>{s.playoffSpots} squads</strong> qualify. Final regular-season standings set the seeds.</p>
+            <p>
+              The bracket pairs high seeds with low seeds and places the top two in opposite halves.
+              {byes > 0 && <> The top {byes === 1 ? 'seed skips' : byes + ' seeds skip'} round one.</>}
+            </p>
+          </dd>
+        </div>
+        <div>
+          <dt>Playoff series</dt>
+          <dd>
+            <p>
+              <strong>{s.format === 'double' ? 'Double' : 'Single'} elimination.</strong>{' '}
+              {s.format === 'double'
+                ? 'A second series loss eliminates a squad. If the lower-bracket winner beats the unbeaten finalist, they play a deciding series.'
+                : 'One series loss eliminates a squad.'}
+            </p>
+            <p>
+              <strong>Best of {s.bestOf}.</strong>{' '}
+              {s.bestOf > 1 && 'First to ' + (s.bestOf + 1) / 2 + ' wins. '}
+              Drawn games leave the series score unchanged.
+            </p>
+          </dd>
+        </div>
+        <div>
+          <dt>Qualification status</dt>
+          <dd>Clinched squads are guaranteed a playoff spot. Eliminated squads are out of contention.</dd>
+        </div>
+        <div>
+          <dt>Roster moves</dt>
+          <dd>
+            <p>
+              <strong>Trades.</strong> Outside the draft, captains may agree to swap one non-captain from each squad.
+              {s.reviewTrades ? ' A league operator must approve the trade.' : ' An accepted trade takes effect immediately.'}
+            </p>
+            <p>
+              <strong>Releases.</strong> Outside the draft, a captain may release a pilot from their squad.
+              Keep at least {s.minPerTeam} pilots for any match already booked.
+            </p>
+          </dd>
+        </div>
+      </dl>
+    </div>
   );
 }

@@ -579,6 +579,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         return n;
       };
       if (p.salaries !== undefined) next.salaries = p.salaries !== 'no';
+      need(next.method !== 'salary' || next.salaries !== false, 'Turn on salaries to use salary order.');
       const credits = whole(p.credits, 'Auction credits', 1, 1e6);
       if (credits !== undefined) next.credits = credits ?? 100;
       const size = whole(p.squadSize, 'Squad size', Math.max(2, s.minPerTeam), 64);

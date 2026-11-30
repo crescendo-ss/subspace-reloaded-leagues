@@ -29,6 +29,12 @@ export const methods: Record<string, FormationMethod> = {
     kind: 'live',
     draft: { format: 'regular', order: 'linear' },
   },
+  salary: {
+    label: 'Salary-order draft',
+    summary: 'Each round starts with the lowest total squad salary, including captains. Equal totals follow the set draft order',
+    kind: 'live',
+    draft: { format: 'regular', order: 'salary' },
+  },
   auction: {
     label: 'Auction draft',
     summary: 'Captains bid credits for each pilot',
@@ -54,7 +60,7 @@ export function formation(method: unknown = defaultMethod): Formation {
 // ran under then, so nothing about it changes.
 export function inferFormation(s: Pick<Season, 'picks' | 'draft' | 'squads' | 'matches' | 'draftFinished'>): Formation {
   const method = s.draft
-    ? s.draft.format === 'auction' ? 'auction' : s.draft.order === 'linear' ? 'captains' : 'snake'
+    ? s.draft.format === 'auction' ? 'auction' : s.draft.order === 'linear' ? 'captains' : s.draft.order === 'salary' ? 'salary' : 'snake'
     : s.picks.some((pick) => pick.price !== undefined)
       ? 'auction'
       : s.picks.length || !s.squads.length || !(s.matches.length || s.draftFinished)

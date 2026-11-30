@@ -2,6 +2,7 @@ import { methodOf } from '@/src/formation';
 import Link from 'next/link';
 import type { SeasonView } from '@/src/service';
 import { layoutBracket } from '@/src/bracket-layout';
+import { LocalTime } from './interactive';
 
 type Stage = {
   key: string;
@@ -9,6 +10,7 @@ type Stage = {
   href: string;
   state: 'done' | 'current' | 'next';
   detail: string;
+  startsAt?: string;
   // How far along each part of the stage is, from 0 to 1. A regular season has a part for each round.
   parts: number[];
   // Share of the timeline's width
@@ -30,6 +32,7 @@ export function seasonStages(s: SeasonView): Stage[] {
   // A season that names a draft as its method has a draft stage from the start; any other has one only
   // if a draft was in fact run
   const drafting = !!s.draft || s.picks.length > 0 || (!drafted && methodOf(s).kind === 'live');
+  const draftAt = drafting && !drafted && !s.draft && !s.over ? s.draftAt ?? undefined : undefined;
   const series = layoutBracket(s.bracket).flatMap((lane) => lane.cards.filter((card) => card.kind === 'series'));
   const decided = series.filter((card) => card.winner).length;
   const champion = s.champion ? s.squads.find((t) => t.id === s.champion) : undefined;
@@ -45,7 +48,6 @@ export function seasonStages(s: SeasonView): Stage[] {
     },
     {
       key: 'draft',
-      // Squads may be drafted or simply assigned, so the stage is only called a draft once one is under way
       label: drafting ? 'Draft' : 'Squads',
       href: base + (drafting ? '/draft' : '/squads'),
       state: drafted ? 'done' : s.draft ? 'current' : 'next',
@@ -55,7 +57,8 @@ export function seasonStages(s: SeasonView): Stage[] {
           : s.squads.length + ' squads formed'
         : s.draft
           ? 'Pick ' + (s.picks.length + 1) + ' of ' + (s.picks.length + unpicked)
-          : 'To be formed',
+          : draftAt ? 'Scheduled' : drafting ? 'Date to be announced' : 'To be formed',
+      startsAt: draftAt,
       parts: [drafted ? 1 : s.draft ? s.picks.length / Math.max(1, s.picks.length + unpicked) : 0],
       weight: 1,
     },
@@ -127,7 +130,9 @@ export function SeasonTimeline({ s }: { s: SeasonView }) {
               {stage.state === 'current' && <small>Now</small>}
               {stage.state === 'done' && <small className="timeline-done">Done</small>}
             </span>
-            <span className="timeline-detail">{stage.detail}</span>
+            <span className="timeline-detail">
+              {stage.startsAt ? <LocalTime iso={stage.startsAt} /> : stage.detail}
+            </span>
           </li>
         ))}
       </ol>

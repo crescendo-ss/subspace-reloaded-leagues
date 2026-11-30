@@ -1,9 +1,8 @@
-import { methodOf } from '@/src/formation';
 import Link from 'next/link';
 import { loadLeagueHome } from '@/app/data';
 import { absoluteUrl, jsonLd, leagueMetadata } from '@/app/seo';
 import { database } from '@/src/runtime';
-import { CaptainInterest, LeagueRuleRows, MatchRows, Panel, Rankings, SignUp, WaitingPanel, seriesLabel, squad } from '@/components/league';
+import { CaptainInterest, MatchRows, Panel, Rankings, SignUp, WaitingPanel, seriesLabel, squad } from '@/components/league';
 import { checkInTime, hasConfirmedTime, isUpcoming, MatchCard } from '@/components/match-card';
 import { Icon } from '@/components/symbols';
 import { SeasonTimeline } from '@/components/season-timeline';
@@ -95,12 +94,6 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
           <img src="/images/hero.webp" alt="" fetchPriority="high" />
           {seasonLine}
           <h1>{s.draft ? 'Draft in progress' : enlisted ? 'You’re signed up' : registrationOpen ? 'Sign up for ' + s.name : 'Registration closed'}</h1>
-          {showSignups && (
-            <div className="signup-status">
-              <span data-open={registrationOpen}>{registrationOpen ? 'Sign-ups open' : 'Sign-ups closed'}</span>
-              <a href="#signed-up"><strong>{signedUp.length}</strong> signed up</a>
-            </div>
-          )}
           {showSignups && !s.draftFinished && s.draftAt && (
             <div className="draft-date">
               <Link href={base + '/draft'}>Draft starts</Link>
@@ -158,7 +151,7 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
               <ul className="name-list">
                 {signedUp.map(([id, name]) => (
                   <li key={id}>
-                    <Link href={'/' + league.slug + '/pilots/' + id}>{name}</Link>
+                    <Link href={'/' + league.slug + '/pilots/' + id} title={name}>{name}</Link>
                     {priorTitle && returningChampions.has(Number(id)) && <Trophy label={'Champion · ' + priorTitle.name} />}
                   </li>
                 ))}
@@ -170,23 +163,13 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
         </section>
       )}
       {showSignups && (
-        <>
-          <Panel framed title="Format" action={<Link href={base + '/playoffs#rules'}>Season rules <Icon name="arrow" /></Link>}>
-            <dl className="facts">
-              <div><dt>Match</dt><dd>{s.minPerTeam} v {s.minPerTeam}, squads of at least {s.minPerTeam}</dd></div>
-              <div><dt>Squads</dt><dd>{methodOf(s).label}: {methodOf(s).summary.toLowerCase()}</dd></div>
-              <div><dt>Season</dt><dd>Every squad plays every other, then the playoffs</dd></div>
-              <div><dt>Standings</dt><dd>Win–loss record, then head-to-head, then kill differential</dd></div>
-              <div><dt>Playoffs</dt><dd>Top {s.playoffSpots}, {s.format} elimination, best of {s.bestOf}</dd></div>
-              <div><dt>Trades</dt><dd>Allowed, one pilot for one pilot, {s.reviewTrades ? 'with an operator’s approval' : 'when both captains agree'}</dd></div>
-            </dl>
-          </Panel>
-          {!!s.rules?.length && (
-            <Panel framed title="League rules" action={<Link href={base + '/playoffs#rules'}>All season rules <Icon name="arrow" /></Link>}>
-              <dl className="rules"><LeagueRuleRows rules={s.rules} /></dl>
-            </Panel>
-          )}
-        </>
+        <Panel framed title="Season format" action={<Link href={base + '/playoffs#rules'}>Full rules <Icon name="arrow" /></Link>}>
+          <dl className="rules-summary">
+            <div><dt>Matches</dt><dd>{s.minPerTeam}v{s.minPerTeam} · {s.minPerTeam} pilots minimum</dd></div>
+            <div><dt>Playoff field</dt><dd>Top {s.playoffSpots} squads</dd></div>
+            <div><dt>Playoff series</dt><dd>{s.format === 'double' ? 'Double' : 'Single'} elimination · Best of {s.bestOf}</dd></div>
+          </dl>
+        </Panel>
       )}
       <div className="home-layout">
         {!preseason && !s.over && (

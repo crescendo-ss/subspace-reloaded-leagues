@@ -299,8 +299,7 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
     await post('/api/seasons', { name: 'Summer', minPerTeam: 1, league: summerLeague.id }, op)
   ).json();
   assert.equal((await (await get('/api/league?season=' + second.id)).json()).season.matches.length, 0);
-  // A league's own rules: an operator writes them in Markdown, the sign-up page and the rules show them
-  // as text and never as markup, and the league's next season starts with them
+  // The sign-up page links to the rules, where Markdown renders safely. The next season inherits the rules.
   {
     const rulesLeague = await league('Rules League');
     const one = await (await post('/api/seasons', { name: 'One', league: rulesLeague.id }, op)).json();
@@ -310,13 +309,15 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
     const body = 'Players must have played **20 ranked 4v4 games** in the month before the draft.\n\n- Ask in [the server](https://example.org/x)\n- No <script>alert(1)</script>';
     assert.equal((await run(one.id, a, 'saveRule', { title: 'Eligibility', body })).status, 403);
     assert.equal((await run(one.id, op, 'saveRule', { title: 'Eligibility', body })).status, 200);
-    for (const path of ['/rules-league', '/rules-league/one/playoffs']) {
-      const page = await (await get(path)).text();
-      assert.match(page, /<dt>Eligibility<\/dt>/, path);
-      assert.match(page, /<strong>20 ranked 4v4 games<\/strong>/, path);
-      assert.match(page, /<li>Ask in <a href="https:\/\/example\.org\/x" rel="nofollow noreferrer">the server<\/a><\/li>/, path);
-      assert.match(page, /No &lt;script&gt;alert\(1\)&lt;\/script&gt;/, path);
-    }
+    const home = await (await get('/rules-league')).text();
+    assert.match(home, /href="\/rules-league\/one\/playoffs#rules">Full rules/);
+    assert.doesNotMatch(home, /20 ranked 4v4 games/);
+    const rulesPage = await (await get('/rules-league/one/playoffs')).text();
+    assert.match(rulesPage, /id="rules"/);
+    assert.match(rulesPage, /<dt>Eligibility<\/dt>/);
+    assert.match(rulesPage, /<strong>20 ranked 4v4 games<\/strong>/);
+    assert.match(rulesPage, /<li>Ask in <a href="https:\/\/example\.org\/x" rel="nofollow noreferrer">the server<\/a><\/li>/);
+    assert.match(rulesPage, /No &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.match(await (await get('/rules-league/one/manage', { cookie: op })).text(), /League rules[^]*Save rule[^]*Add rule/);
     assert.equal((await run(one.id, op, 'closeSeason')).status, 200);
     const two = await (await post('/api/seasons', { name: 'Two', league: rulesLeague.id }, op)).json();
@@ -417,10 +418,16 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
       await ok(op, 'addSquad', { name: 'North', player: 10 });
       await ok(op, 'addSquad', { name: 'South', player: 20 });
       for (const id of [1, 30]) await ok(op, 'salary', { player: id, salary: 12 });
+      const draftAt = new Date(Date.now() + 86_400_000).toISOString();
+      await ok(op, 'setDraftDate', { opensAt: draftAt });
+      const scheduledHome = await (await get('/auction-league')).text();
+      const timeline = scheduledHome.match(/<section class="season-timeline"[^]*?<\/section>/)?.[0];
+      assert.ok(timeline?.includes('dateTime="' + draftAt + '"'), 'The draft timeline shows the scheduled date');
       await ok(op, 'draft', { format: 'auction', budget: 20 });
       const seen = (await readDraft()).revision;
-      assert.equal((await command(player, 'nominate', { player: 30, amount: 2 })).status, 403);
-      await ok(a, 'nominate', { player: 30, amount: 2 });
+      assert.equal((await command(player, 'nominate', { player: 30 })).status, 403);
+      await ok(a, 'nominate', { player: 30 });
+      assert.equal((await readDraft()).draft.lot.bid, 1);
       // A bid from a page one move behind is judged against the bid that stands: taken if it beats it,
       // refused if it does not
       assert.equal((await command(b, 'bid', { player: 30, amount: 3 }, seen)).status, 200);

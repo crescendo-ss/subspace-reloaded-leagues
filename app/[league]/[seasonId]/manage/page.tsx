@@ -147,7 +147,12 @@ export default async function LeagueDesk(props: LeaguePage) {
             {method.kind === 'live' && (
               <>
                 {s.squads.length >= 2 && !settled && !s.draft && (
-                  <Setting name="Draft order" note="Squads pick in this order. Draw it at random, or move a squad to the place it should have.">
+                  <Setting
+                    name={method.draft?.order === 'salary' ? 'Salary tie-break order' : 'Draft order'}
+                    note={method.draft?.order === 'salary'
+                      ? 'Squads with equal total salaries pick in this order. Draw it at random or set the positions.'
+                      : 'Squads pick in this order. Draw it at random, or move a squad to the place it should have.'}
+                  >
                     <ol className="seat-order">
                       {s.squads.map((t) => <li key={t.id}>{t.name}</li>)}
                     </ol>
