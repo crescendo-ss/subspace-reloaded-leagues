@@ -4,6 +4,7 @@ import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { Panel, squad } from '@/components/league';
 import { Icon } from '@/components/symbols';
 import { StatsTable } from '@/components/stats-table';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { formatStat, leaderStats, qualifyingGames, rankBy, seasonGroups, seasonStats, statValue, type Stage, type StatRow } from '@/src/stats';
 
 export const generateMetadata = (props: LeaguePage) =>
@@ -50,6 +51,7 @@ export default async function Statistics(props: LeaguePage) {
   );
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Statistics', s.base + '/stats']]} />
       <h1>Statistics</h1>
       {/* What the whole page counts: who, and over which matches */}
       <div className="toolbar">

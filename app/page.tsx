@@ -1,14 +1,16 @@
 import Link from 'next/link';
-import { database } from '@/src/runtime';
+import { configuration, database } from '@/src/runtime';
 import { loadLeague, viewer } from './data';
 import { Icon } from '@/components/symbols';
 import { SignUp } from '@/components/league';
 import { seasonStages } from '@/components/season-timeline';
-import { configuration } from '@/src/runtime';
-import { jsonLd } from './seo';
+import { absoluteUrl, jsonLd, pageMetadata } from './seo';
 import { Deadline } from '@/components/interactive';
 
-export const metadata = { alternates: { canonical: '/' } };
+export function generateMetadata() {
+  const { tagline, description } = configuration();
+  return pageMetadata(tagline, description, '/');
+}
 
 // The site's front page: every league it hosts, and where each one's season stands.
 export default async function Leagues() {
@@ -30,13 +32,13 @@ export default async function Leagues() {
           name: site.name,
           alternateName: site.tagline,
           description: site.description,
-          url: site.origin + '/',
+          url: absoluteUrl('/'),
         })}
       />
       <h1>Subspace Reloaded Leagues</h1>
       <p className="front-lead">
-        Pick a league to follow its schedule, standings, statistics and playoffs. Sign in with your Subspace
-        Reloaded account to sign up for a season.
+        Find competitive Subspace Reloaded leagues, from season sign-ups and live drafts to match results,
+        standings, playoffs and pilot stats.
       </p>
       {leagues.length ? <div className="season-directory">
         {leagues.map(({ league, season }, i) => {

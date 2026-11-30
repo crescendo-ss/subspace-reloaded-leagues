@@ -1,24 +1,35 @@
 import { methodOf } from '@/src/formation';
 import Link from 'next/link';
 import { loadLeagueHome } from '@/app/data';
-import { jsonLd, leagueMetadata } from '@/app/seo';
-import { configuration, database } from '@/src/runtime';
+import { absoluteUrl, jsonLd, leagueMetadata } from '@/app/seo';
+import { database } from '@/src/runtime';
 import { CaptainInterest, LeagueRuleRows, MatchRows, Panel, Rankings, SignUp, WaitingPanel, seriesLabel, squad } from '@/components/league';
 import { checkInTime, hasConfirmedTime, isUpcoming, MatchCard } from '@/components/match-card';
 import { Icon } from '@/components/symbols';
 import { SeasonTimeline } from '@/components/season-timeline';
 import { Deadline } from '@/components/interactive';
 import { Trophy } from '@/components/trophy';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 
 export const generateMetadata = ({ params }: { params: Promise<{ league: string }> }) =>
-  leagueMetadata(params, '', ({ league }) => league.name, ({ league, season }) =>
-    league.name + (league.tagline ? ', a ' + league.tagline : '') + ' on ' + configuration().name + ', the Subspace league coordinator' +
-    (season ? '. ' + season.name + ': schedule, standings, squads, draft and playoffs.' : '.'));
+  leagueMetadata(params, '', ({ league }) => league.name, ({ league, season }) => {
+    const competition = league.name + ' in Subspace Reloaded';
+    if (!season) return 'Browse seasons and championship history for ' + competition + '.';
+    if (season.draft) return 'Follow the live ' + season.name + ' draft for ' + competition + '. See picks and squad rosters.';
+    if (season.canSignUp && !season.matches.length) {
+      return 'Sign-ups are open for ' + season.name + ' of ' + competition + '. See the pilot roster, draft details, and season rules.';
+    }
+    if (season.champion) return 'See the ' + season.name + ' champion, match results, and standings for ' + competition + '.';
+    if (season.closed) return 'Browse the ' + season.name + ' archive and past seasons of ' + competition + '.';
+    if (!season.matches.length) return 'See the ' + season.name + ' rules and draft details for ' + competition + '.';
+    return 'Follow the ' + season.name + ' schedule, results, standings, and playoffs for ' + competition + '.';
+  });
 export default async function LeagueHome({ params }: { params: Promise<{ league: string }> }) {
   const { season: s, actor, league, seasons } = await loadLeagueHome(params);
   const settings = actor?.admin && <Link href={'/' + league.slug + '/manage'}>League settings</Link>;
   if (!s) return (
     <div className="league-home">
+      <Breadcrumbs items={[[league.name, '/' + league.slug]]} />
       <header className="page-head"><h1>{league.name}</h1>{league.tagline && <p>{league.tagline}</p>}</header>
       <p>No season has been announced.</p>
       {actor?.operator && <p><Link href={'/' + league.slug + '/seasons/new'}>Start a new season</Link></p>}
@@ -67,6 +78,7 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
   const latest = s.matches.filter((m) => m.result).sort((a, b) => ended(b).localeCompare(ended(a)) || b.number - a.number).slice(0, 4);
   return (
     <div className="league-home">
+      <Breadcrumbs items={[[league.name, '/' + league.slug]]} />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={jsonLd({
@@ -74,8 +86,8 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
           '@type': 'SportsOrganization',
           name: league.name,
           description: league.tagline || undefined,
-          sport: 'Subspace',
-          url: configuration().origin + '/' + league.slug,
+          sport: 'Subspace Reloaded',
+          url: absoluteUrl('/' + league.slug),
         })}
       />
       {preseason ? (

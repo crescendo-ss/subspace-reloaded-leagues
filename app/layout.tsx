@@ -11,18 +11,17 @@ import { tickerItems } from '@/components/ticker-items';
 import { inLeague } from '@/src/auth';
 import { waitingOn } from '@/src/waiting';
 import { PlayerNotifications } from '@/components/player-notifications';
+import { noIndex, searchIndexingEnabled } from './seo';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
-  const { name, tagline, description, origin } = configuration();
+  const { name, tagline, origin } = configuration();
   return {
     metadataBase: new URL(origin),
     title: { default: tagline + ' · ' + name, template: '%s · ' + name },
-    description,
     applicationName: name,
-    openGraph: { type: 'website', siteName: name, title: tagline + ' · ' + name, description, url: '/', images: ['/images/hero.webp'] },
-    twitter: { card: 'summary_large_image' },
+    ...(!searchIndexingEnabled() && noIndex),
   };
 }
 export const viewport: Viewport = { themeColor: '#000000', colorScheme: 'dark' };

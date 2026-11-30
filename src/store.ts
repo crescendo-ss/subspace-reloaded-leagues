@@ -16,7 +16,7 @@ import { announcementChanges, type PlayerAnnouncement } from './announcements.ts
 export const reservedLeagueSlugs = ['account', 'api', 'auth', 'leagues', 'seasons', 'webhooks', 'images', 'fonts', 'new'];
 export const reservedSeasonSlugs = ['new', 'seasons', 'manage', 'champions', 'pilots'];
 // Raised when the tables or the store's own functions change, so a development server reopens its connection
-export const storeVersion = 6;
+export const storeVersion = 7;
 
 // Postgres returns 64-bit integers as text. Profile IDs and millisecond times are well within a JS number.
 pg.types.setTypeParser(20, Number);
@@ -248,7 +248,13 @@ export async function openStore(
       const row = (await query('SELECT season_id, match_id FROM fixture_attempts WHERE external_id=$1', [id])).rows[0];
       return row && { seasonId: String(row.season_id), matchId: String(row.match_id) };
     },
-    list: async () => (await query('SELECT data, revision FROM seasons ORDER BY position DESC')).rows.map(stored),
+    async list(leagueId?: string) {
+      const { rows } = await query(
+        'SELECT data, revision FROM seasons WHERE $1::text IS NULL OR league=$1 ORDER BY position DESC',
+        [leagueId ?? null],
+      );
+      return rows.map(stored);
+    },
     // Seasons still being played: the only ones with bookings to keep in step, however long the history
     unfinished: async () => (await query('SELECT data, revision FROM seasons WHERE NOT finished ORDER BY position DESC')).rows.map(stored),
     league,

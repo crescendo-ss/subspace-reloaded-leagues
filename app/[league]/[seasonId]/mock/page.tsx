@@ -2,6 +2,7 @@ import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { seasonMetadata } from '@/app/seo';
 import { MockDraft } from '@/components/mock-draft';
 import type { DraftPool } from '@/src/draft';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'mock', 'Mock draft', ({ season: s }) =>
     'Practise the ' + s.name + ' draft: pick for one squad while the others pick automatically, with the season’s pilots and salaries.');
@@ -42,6 +43,7 @@ export default async function MockPage(props: LeaguePage) {
     : { squads, players, salaries: s.salaries, picks: [], draft: null, formation: rules };
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Draft room', s.base + '/draft'], ['Mock draft', s.base + '/mock']]} />
       <h1>Mock draft</h1>
       <MockDraft key={s.id} initial={pool} practice={practice} />
     </>

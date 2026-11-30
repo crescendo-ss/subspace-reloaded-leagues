@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { loadSeason, type SeasonPage } from '@/app/data';
 import { SeasonNav } from '@/components/interactive';
 import { configuration } from '@/src/runtime';
+import { seasonName } from '@/app/seo';
 export async function generateMetadata({ params }: SeasonPage) {
   const { season } = await loadSeason(params);
   const site = configuration().name;
-  return { title: { default: season.name + ' · ' + site, template: '%s · ' + season.name + ' · ' + site } };
+  const context = seasonName(season) + ' · ' + site;
+  return { title: { default: context, template: '%s · ' + context } };
 }
 export default async function SeasonLayout({ params, children }: SeasonPage & { children: ReactNode }) {
   const { season, seasons, league } = await loadSeason(params);

@@ -118,6 +118,14 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
   const { id, slug, path: canonical } = await created.json();
   assert.equal(slug, 'winter');
   assert.equal(canonical, '/winter-league/winter');
+  const preseasonSitemap = await (await get('/sitemap.xml')).text();
+  for (const section of ['schedule', 'standings', 'squads', 'stats', 'draft']) {
+    const path = canonical + '/' + section;
+    assert.ok(!preseasonSitemap.includes('<loc>' + origin + path + '</loc>'), path);
+    const html = await (await get(path, { 'user-agent': 'Twitterbot' })).text();
+    assert.match(html.split('</head>')[0], /<meta name="robots" content="noindex, follow"/, path);
+  }
+  assert.ok(preseasonSitemap.includes('<loc>' + origin + canonical + '/playoffs</loc>'));
   // Signing in returns to the page it was asked from, and never to an address outside the site
   await login(20, 'winter-league/winter/draft');
   const outside = new URL((await get('/auth/login?next=' + encodeURIComponent('//evil.example/x'))).headers.get('location'));
@@ -432,12 +440,37 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
       assert.match(home, /href="\/summer-league\/seasons"/);
       assert.match(home, /<h1>Summer League<\/h1>[^]*<h2>Upcoming matches<\/h2>/);
       // Search engines get a description and one permanent address for each page, and a map of all of them
-      assert.match(home, /<meta name="description" content="Summer League[^"]*Subspace league coordinator/);
+      assert.match(home, /<meta name="description" content="[^"]*Summer League in Subspace Reloaded/);
       assert.match(home, /<link rel="canonical" href="https:\/\/league\.example\.org\/summer-league"/);
       const sitemap = await (await get('/sitemap.xml')).text();
-      for (const path of ['/', '/summer-league', '/summer-league/summer/standings', '/winter-league/winter/matches/1'])
+      for (const path of ['/', '/summer-league', '/summer-league/summer/standings', '/winter-league/winter/matches/1',
+        '/winter-league/pilots/10', '/summer-league/pilots/10', '/auction-league/auction-season/draft'])
         assert.ok(sitemap.includes('<loc>https://league.example.org' + path + '</loc>'), path);
-      assert.match(await (await get('/robots.txt')).text(), /Disallow: \/api\/[^]*Sitemap: https:\/\/league\.example\.org\/sitemap\.xml/);
+      assert.doesNotMatch(sitemap, /<(priority|changefreq|lastmod)>|\/account<\/loc>|\/manage<\/loc>/);
+      const robots = await (await get('/robots.txt')).text();
+      assert.match(robots, /Disallow: \/api\/[^]*Sitemap: https:\/\/league\.example\.org\/sitemap\.xml/);
+      assert.doesNotMatch(robots, /^Disallow: .*\/(?:account|manage|new)$/m);
+      const head = async (path) => (await (await get(path, { 'user-agent': 'Twitterbot' })).text()).split('</head>')[0];
+      assert.match(await head('/summer-league/seasons'), /<title>Seasons · Summer League · ssrl\.gg<\/title>/);
+      assert.match(await head(second.path), /<title>Season overview · Summer League Summer · ssrl\.gg<\/title>/);
+      const scheduleHead = await head(canonical + '/schedule?view=results');
+      assert.match(scheduleHead, /<title>Schedule · Winter League Winter · ssrl\.gg<\/title>/);
+      assert.ok(scheduleHead.includes('rel="canonical" href="' + origin + canonical + '/schedule"'));
+      assert.doesNotMatch(scheduleHead, /content="noindex/);
+      assert.match(await head('/account'), /name="robots" content="noindex, nofollow"/);
+      assert.match(await head(canonical + '/manage'), /name="robots" content="noindex, nofollow"/);
+      const pilotHead = await head('/winter-league/pilots/10?group=combat');
+      assert.match(pilotHead, /property="og:title" content="[^"]+ · Winter League"/);
+      assert.match(pilotHead, /name="twitter:title" content="[^"]+ · Winter League"/);
+      assert.ok(pilotHead.includes('property="og:url" content="' + origin + '/winter-league/pilots/10"'));
+      assert.match(pilotHead, /name="twitter:image:alt" content="[^"]+Subspace Reloaded Leagues artwork"/);
+      const structured = (html) => [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([^<]+)<\/script>/g)]
+        .map(([, body]) => JSON.parse(body));
+      const matchSchemas = structured(await (await get(canonical + '/matches/1')).text());
+      const trail = matchSchemas.find((schema) => schema['@type'] === 'BreadcrumbList').itemListElement;
+      assert.deepEqual(trail.map(({ item }) => item), ['/', '/winter-league', canonical, canonical + '/schedule', canonical + '/matches/1'].map((path) => origin + path));
+      const pilotSchemas = structured(await (await get('/winter-league/pilots/10')).text());
+      assert.ok(pilotSchemas.some((schema) => schema['@type'] === 'ProfilePage' && schema.mainEntity['@type'] === 'Person'));
       assert.match(home, /href="\/summer-league\/summer\/standings"/);
       assert.match(home, /href="\/summer-league\/summer\/squads"/);
       assert.doesNotMatch(home, /href="\/auction-league\/auction-season/);

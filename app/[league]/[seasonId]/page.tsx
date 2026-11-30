@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { CaptainInterest, Panel, MatchCards, MatchRows, Rankings, SignInPrompt, SignUp, WaitingPanel, squad, matchContext } from '@/components/league';
 import { Icon } from '@/components/symbols';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, '', ({ season: s }) => (s.over ? 'Season review' : 'Season overview'), ({ season: s }) =>
@@ -58,6 +59,7 @@ export default async function Review(props: LeaguePage) {
     : [];
   return (
     <>
+      <SeasonBreadcrumbs season={s} />
       <header className="page-head">
         <h1>{s.over ? 'Season review' : 'Season overview'}</h1>
         <p>

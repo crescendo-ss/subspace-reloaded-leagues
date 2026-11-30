@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { seasonMetadata } from '@/app/seo';
+import { absoluteUrl, jsonLd, seasonMetadata } from '@/app/seo';
 import { notFound } from 'next/navigation';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { Panel, Section, Command, Select, seriesLabel, squad } from '@/components/league';
 import { LocalTime } from '@/components/interactive';
 import { checkInTime } from '@/components/match-card';
 import { Icon } from '@/components/symbols';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { formatStat, seasonStats, stats, statValue, type Counters } from '@/src/stats';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'squads', ({ squad }) => squad?.name ?? 'Squad', ({ season: s, squad }) =>
@@ -32,8 +33,19 @@ export default async function Squad(props: LeaguePage) {
   const games = s.matches.filter((m) => m.home === t.id || m.away === t.id).sort((a, b) => Number(!!a.result) - Number(!!b.result) || played(b).localeCompare(played(a)) || b.number - a.number);
   const standing = s.standings.findIndex((row) => row.id === t.id);
   const record = s.standings[standing];
+  const squadsPath = s.base + '/squads';
+  const teamPath = squadsPath + '/' + t.slug;
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Squads', squadsPath], [t.name, teamPath]]} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'SportsTeam',
+        name: t.name,
+        sport: 'Subspace Reloaded',
+        url: absoluteUrl(teamPath),
+        memberOf: { '@type': 'SportsOrganization', name: s.leagueName, url: absoluteUrl('/' + s.leagueSlug) },
+      })} />
       <h1>{t.name}</h1>
       {record && record.played > 0 && (
         <dl className="squad-line">

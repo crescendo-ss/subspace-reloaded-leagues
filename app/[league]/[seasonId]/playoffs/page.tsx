@@ -2,6 +2,7 @@ import { methodOf } from '@/src/formation';
 import type { Formation } from '@/src/types';
 import { playoffPicture, trials } from '@/src/projection';
 import { seasonMetadata } from '@/app/seo';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import Link from 'next/link';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { ClinchTag, CutoffLabel, Difference, Disclosure, LeagueRuleRows, Panel, Table, differenceHint, squad } from '@/components/league';
@@ -42,6 +43,7 @@ export default async function Playoffs(props: LeaguePage) {
   const byes = 2 ** Math.ceil(Math.log2(Math.max(2, s.playoffSpots))) - s.playoffSpots;
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Playoffs', s.base + '/playoffs']]} />
       <header className="page-head">
         <h1>Playoffs</h1>
         <p>

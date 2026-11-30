@@ -4,6 +4,7 @@ import { Icon } from '@/components/symbols';
 import { leagueMetadata } from '@/app/seo';
 import { loadLeague, loadLeagueHome } from '@/app/data';
 import { LocalTime } from '@/components/interactive';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 
 export const generateMetadata = ({ params }: { params: Promise<{ league: string }> }) =>
   leagueMetadata(params, 'champions', 'Champions', ({ league }) =>
@@ -38,8 +39,10 @@ export default async function Champions({ params }: { params: Promise<{ league: 
   const [reigning, ...earlier] = honours.filter((h) => h.champion);
   const current = honours.find((h) => !h.s.over);
   const closed = honours.filter((h) => h.s.closed);
+  const home = '/' + league.slug;
   return (
     <div className="season-page">
+      <Breadcrumbs items={[[league.name, home], ['Champions', home + '/champions']]} />
       <header className="page-head">
         <h1>Champions</h1>
         <p>{league.name}</p>

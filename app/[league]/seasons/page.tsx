@@ -3,10 +3,11 @@ import { leagueMetadata } from '@/app/seo';
 import { loadLeague, loadLeagueHome } from '@/app/data';
 import { Icon } from '@/components/symbols';
 import { seasonStages } from '@/components/season-timeline';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 
 export const generateMetadata = ({ params }: { params: Promise<{ league: string }> }) =>
-  leagueMetadata(params, 'seasons', 'Seasons', ({ league, seasons }) =>
-    'Every season of the ' + league.name + ' Subspace league: ' + seasons.map((s) => s.name).join(', ') + '.');
+  leagueMetadata(params, 'seasons', 'Seasons', ({ league }) =>
+    'Browse current and past seasons of ' + league.name + ' in Subspace Reloaded. Find schedules, standings, playoff brackets, and champions.');
 
 const shortcuts = [
   ['standings', 'Standings'],
@@ -21,8 +22,10 @@ export default async function Seasons({ params }: { params: Promise<{ league: st
   );
   seasons.sort((a, b) => Number(a.over) - Number(b.over));
   const active = seasons.find((s) => !s.over);
+  const home = '/' + league.slug;
   return (
     <div className="season-page">
+      <Breadcrumbs items={[[league.name, home], ['Seasons', home + '/seasons']]} />
       <header className="page-head">
         <h1>Seasons</h1>
         <p>{league.name}</p>

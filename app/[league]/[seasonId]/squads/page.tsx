@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { seasonMetadata } from '@/app/seo';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'squads', 'Squads', ({ season: s }) =>
@@ -19,6 +20,7 @@ export default async function Squads(props: LeaguePage) {
   };
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Squads', s.base + '/squads']]} />
       <h1>Squads</h1>
       {s.squads.length ? (
         <ul className="squad-cards">

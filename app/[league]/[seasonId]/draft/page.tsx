@@ -1,15 +1,20 @@
 import Link from 'next/link';
 import { Icon } from '@/components/symbols';
-import { seasonMetadata } from '@/app/seo';
+import { seasonMetadata, seasonName } from '@/app/seo';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { Command, Panel, Setting, SignInPrompt } from '@/components/league';
 import { CheckInTime, Deadline, LiveRevision } from '@/components/interactive';
 import { methodOf } from '@/src/formation';
 import { rated } from '@/src/draft';
 import { DraftBoard } from '@/components/draft-room';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 export const generateMetadata = (props: LeaguePage) =>
-  seasonMetadata(props, 'draft', 'Draft room', ({ season: s }) =>
-    (s.picks.length ? 'Draft results for ' : 'The draft room for ') + s.name + ' in the ' + s.leagueName + ' Subspace league: every pick by round, salaries and squad totals.');
+  seasonMetadata(props, 'draft', ({ season: s }) => s.draft ? 'Live draft' : s.draftFinished ? 'Draft results' : 'Draft room', ({ season: s }) => {
+    const name = seasonName(s);
+    if (s.draft) return 'Follow the live ' + name + ' draft in Subspace Reloaded. See picks by round and the squad rosters as they form.';
+    if (s.draftFinished || s.picks.length) return 'See draft picks, salaries, and squad rosters for ' + name + ' in Subspace Reloaded.';
+    return 'Find the draft schedule, captains, and rules for ' + name + ' in Subspace Reloaded.';
+  });
 export default async function DraftPage(props: LeaguePage) {
   const { season: s, actor, demo } = await loadLeaguePage(props, 'draft');
   const captain = s.squads.find((t) => t.captain === actor?.id);
@@ -27,6 +32,7 @@ export default async function DraftPage(props: LeaguePage) {
   const pool = { squads: s.squads, players: s.players, salaries: s.salaries, picks: s.picks, draft: s.draft, formation: s.formation };
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Draft room', s.base + '/draft']]} />
       <header className="page-head">
         <h1>Draft room</h1>
         <p>

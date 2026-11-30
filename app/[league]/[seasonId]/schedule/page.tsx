@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { MatchCards, MatchRows, matchContext, seriesLabel } from '@/components/league';
 import type { MatchView } from '@/src/service';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'schedule', 'Schedule', ({ season: s }) =>
     'Fixtures and results for ' + s.name + ' in the ' + s.leagueName + ' Subspace league: confirmed check-in times, matches awaiting scheduling and final scores.');
@@ -41,6 +42,7 @@ export default async function Schedule(props: LeaguePage) {
   const anchor = (round: string) => round.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Schedule', s.base + '/schedule']]} />
       <h1>Schedule</h1>
       <nav className="filters" aria-label="Filter schedule">
         {groups.map(({ key, label, games }) => (

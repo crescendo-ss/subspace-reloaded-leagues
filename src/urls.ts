@@ -29,3 +29,8 @@ export function assignSeasonUrls(s: Season) {
   for (const match of s.matches) match.number ??= ++last;
   s.lastMatchNumber = last;
 }
+
+export function isPilotId(id: string) {
+  const value = Number(id);
+  return Number.isSafeInteger(value) && value > 0 && String(value) === id;
+}

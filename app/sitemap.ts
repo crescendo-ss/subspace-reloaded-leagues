@@ -1,32 +1,35 @@
-import { seasonSections } from '@/src/sections';
+import { hasSearchContent, seasonSections } from '@/src/sections';
+import { isPilotId } from '@/src/urls';
 import type { MetadataRoute } from 'next';
-import { configuration, database } from '@/src/runtime';
+import { database } from '@/src/runtime';
+import { absoluteUrl, searchIndexingEnabled } from './seo';
 
 export const dynamic = 'force-dynamic';
-// Every public page: the front page, each league's own pages, and each season's pages, squads and matches.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const store = await database(),
-    origin = configuration().origin;
-  const pages: MetadataRoute.Sitemap = [{ url: origin + '/', changeFrequency: 'daily', priority: 1 }];
-  for (const league of await store.leagues()) {
-    const home = origin + '/' + league.slug;
-    pages.push({ url: home, changeFrequency: 'daily', priority: 0.9 });
-    for (const section of ['seasons', 'champions']) pages.push({ url: home + '/' + section, changeFrequency: 'weekly' });
-    for (const entry of await store.listSeasonNames(league.id)) {
-      const season = await store.read(entry.id);
+  if (!searchIndexingEnabled()) return [];
+  const store = await database();
+  const [leagues, seasons] = await Promise.all([store.leagues(), store.list()]);
+  const byLeague = Map.groupBy(seasons, (season) => season.league);
+  const paths = ['/'];
+  for (const league of leagues) {
+    const home = '/' + league.slug;
+    const history = byLeague.get(league.id) ?? [];
+    const pilots = new Set<string>();
+    paths.push(home);
+    if (history.length) paths.push(home + '/seasons');
+    if (history.some((s) => s.champion || s.closed)) paths.push(home + '/champions');
+    for (const season of history) {
       const base = home + '/' + season.slug;
-      // A finished season no longer changes
-      const changeFrequency = entry.over ? 'yearly' : 'daily';
-      pages.push({ url: base, changeFrequency });
-      for (const section of seasonSections) if (section.sitemap) pages.push({ url: base + '/' + section.route, changeFrequency });
-      for (const squad of season.squads) pages.push({ url: base + '/squads/' + squad.slug, changeFrequency });
-      for (const match of season.matches)
-        pages.push({
-          url: base + '/matches/' + match.number,
-          changeFrequency: match.result ? 'yearly' : changeFrequency,
-          lastModified: match.result?.recordedAt,
-        });
+      paths.push(base);
+      for (const section of seasonSections) {
+        if (section.sitemap && hasSearchContent(season, section.route)) paths.push(base + '/' + section.route);
+      }
+      for (const squad of season.squads) if (squad.slug) paths.push(base + '/squads/' + squad.slug);
+      for (const match of season.matches) if (match.number !== undefined) paths.push(base + '/matches/' + match.number);
+      for (const id of Object.keys(season.players)) if (isPilotId(id)) pilots.add(id);
     }
+    for (const id of pilots) paths.push(home + '/pilots/' + id);
   }
-  return pages;
+  const home = absoluteUrl('/');
+  return paths.map((path) => ({ url: new URL(path, home).href }));
 }

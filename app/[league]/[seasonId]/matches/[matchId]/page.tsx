@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { seasonMetadata } from '@/app/seo';
 import { MatchCard } from '@/components/match-card';
+import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { notFound } from 'next/navigation';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import {
@@ -91,6 +92,7 @@ export default async function MatchPage(props: LeaguePage) {
   );
   return (
     <>
+      <SeasonBreadcrumbs season={s} items={[['Schedule', s.base + '/schedule'], [home + ' vs ' + away, s.base + '/matches/' + m.number]]} />
       {mine && !s.over && !m.result && <LiveRevision season={s.id} revision={s.revision} every={5000} />}
       <header className="page-head">
         <h1>

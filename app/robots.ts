@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
-import { configuration } from '@/src/runtime';
+import { absoluteUrl, searchIndexingEnabled } from './seo';
 
 export const dynamic = 'force-dynamic';
-// Public pages are open to search engines. Sign-in, the API and the management pages are not for them.
 export default function robots(): MetadataRoute.Robots {
+  if (!searchIndexingEnabled()) return { rules: { userAgent: '*', disallow: '/' } };
+  // Account and management pages send noindex, which crawlers must be able to read.
   return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/auth/', '/account', '/webhooks/', '/leagues/new', '/*/manage', '/*/seasons/new'] },
-    sitemap: configuration().origin + '/sitemap.xml',
+    rules: { userAgent: '*', disallow: ['/api/', '/auth/', '/webhooks/'] },
+    sitemap: absoluteUrl('/sitemap.xml'),
   };
 }

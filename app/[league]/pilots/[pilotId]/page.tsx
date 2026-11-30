@@ -3,22 +3,26 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { loadLeagueHome } from '@/app/data';
-import { database, configuration } from '@/src/runtime';
+import { database } from '@/src/runtime';
+import { absoluteUrl, jsonLd, pageMetadata } from '@/app/seo';
 import { publicSeason } from '@/src/service';
+import { isPilotId } from '@/src/urls';
 import { Disclosure, Panel, seriesLabel, squad } from '@/components/league';
 import { LocalTime } from '@/components/interactive';
 import { Trophy } from '@/components/trophy';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 import { formatStat, seasonGroups, seasonStats, stats, statValue, sumCounters, type Counters } from '@/src/stats';
 
 type Props = { params: Promise<{ league: string; pilotId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 // A pilot's record in one league: every season they were part of, newest first
 const load = cache(async (leagueKey: string, pilotId: string) => {
+  if (!isPilotId(pilotId)) notFound();
   const id = Number(pilotId);
-  if (!Number.isSafeInteger(id) || id <= 0 || String(id) !== pilotId) notFound();
   const { league } = await loadLeagueHome(Promise.resolve({ league: leagueKey }));
   const store = await database();
-  const seasons = (await Promise.all((await store.listSeasonNames(league.id)).map(async (entry) => publicSeason(await store.read(entry.id), league))))
-    .filter((s) => Object.hasOwn(s.players, id));
+  const seasons = (await store.list(league.id))
+    .filter((s) => Object.hasOwn(s.players, id))
+    .map((s) => publicSeason(s, league));
   if (!seasons.length) notFound();
   // Their matches in the site's other leagues count toward a career line
   const elsewhere = (await store.pilotMatches(id)).filter((row) => row.league !== league.id);
@@ -27,15 +31,16 @@ const load = cache(async (leagueKey: string, pilotId: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { league, pilotId } = await params;
   const { name, league: l, seasons } = await load(league, pilotId);
-  return {
-    title: name + ' · ' + l.name,
-    description: name + '’s record in the ' + l.name + ' Subspace league on ' + configuration().name + ': ' + seasons.length + (seasons.length === 1 ? ' season' : ' seasons') + ', statistics and match log.',
-    alternates: { canonical: '/' + l.slug + '/pilots/' + pilotId },
-  };
+  const title = name + ' · ' + l.name;
+  const count = seasons.length + (seasons.length === 1 ? ' season' : ' seasons');
+  return pageMetadata(title, name + '’s Subspace Reloaded pilot record in ' + l.name + '. Browse ' + count + ' of squad history, titles, and match statistics.',
+    '/' + l.slug + '/pilots/' + pilotId);
 }
 export default async function Pilot({ params, searchParams }: Props) {
   const { league: leagueKey, pilotId } = await params;
   const { id, league, seasons, name, elsewhere } = await load(leagueKey, pilotId);
+  const leaguePath = '/' + league.slug;
+  const profilePath = leaguePath + '/pilots/' + id;
   const titles = (await (await database()).championships()).filter((title) => title.roster.includes(id));
   const titlesByLeague = Map.groupBy(titles, (title) => title.leagueSlug);
   const titleSeasons = new Set(titles.map((title) => title.id));
@@ -101,6 +106,13 @@ export default async function Pilot({ params, searchParams }: Props) {
   };
   return (
     <div className="season-page">
+      <Breadcrumbs items={[[league.name, leaguePath], [name, profilePath]]} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        url: absoluteUrl(profilePath),
+        mainEntity: { '@type': 'Person', name },
+      })} />
       <header className="page-head">
         <h1>{name}</h1>
         <p>{latest.s.name}</p>

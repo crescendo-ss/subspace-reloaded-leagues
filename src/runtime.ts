@@ -31,8 +31,7 @@ export function configuration() {
     tagline: e.SITE_TAGLINE || 'Subspace Reloaded Leagues',
     description:
       e.SITE_DESCRIPTION ||
-      (e.SITE_NAME || e.LEAGUE_NAME || 'ssrl.gg') +
-        ' is a Subspace league coordinator: sign-ups, drafts, schedules, standings and playoffs for every league, with match results from Subspace Reloaded.',
+      'Follow competitive Subspace Reloaded leagues. Sign up for a season and find live drafts, schedules, match results, standings, playoffs, and pilot stats.',
     // A Postgres address. The local demo uses the container from docker-compose.yml, in a schema of its own.
     database: demo ? e.DEMO_DATABASE_URL || 'postgres://deepspace:deepspace@127.0.0.1:5435/deepspace' : e.DATABASE_URL!,
     schema: e.DATABASE_SCHEMA || (demo ? 'demo' : undefined),
