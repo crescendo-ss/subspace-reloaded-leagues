@@ -65,7 +65,9 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
       <p><Link href={base}>{s.name}</Link>{league.tagline && ' · ' + league.tagline}</p>
     </header>
   );
-  const signedUp = Object.entries(s.players);
+  // In the order pilots signed up; one without a recorded time (an imported roster) keeps its place by ID, ahead of the rest
+  const joined = (id: string) => s.signups?.[Number(id)] ?? '';
+  const signedUp = Object.entries(s.players).sort(([a], [b]) => joined(a).localeCompare(joined(b)));
   const showSignups = preseason && !s.draft;
   const priorSeason = seasons.find((_, index) => seasons[index - 1]?.id === s.id);
   const [priorTitle] = showSignups && signedUp.length && priorSeason

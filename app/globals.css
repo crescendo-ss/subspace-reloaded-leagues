@@ -245,7 +245,8 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .hero .lead { max-width: 40ch; color: var(--ink); font: 400 17px/26px var(--font-text); }
 .hero :is(.button, .form-grid, .arrow-link) { margin: var(--space-2) 0 0; }
 .hero a:not(.button, .season-line a) { color: var(--signal-bright); }
-.signup-hero { min-height: 345px; }
+/* Content sets the height: .hero aligns to the end, so a taller floor shows up as empty space above the season line */
+.signup-hero { min-height: 240px; }
 .league-home > .signup-hero { margin-bottom: var(--space-5); }
 .signup-hero::before { background: linear-gradient(90deg, #040508 0%, rgba(4, 5, 8, .92) 36%, rgba(4, 5, 8, .26) 78%), linear-gradient(0deg, rgba(4, 5, 8, .72), transparent 65%); }
 .signup-hero [data-command="withdraw"] button { border-color: var(--ink-dim); background: var(--deck); color: var(--ink); }
