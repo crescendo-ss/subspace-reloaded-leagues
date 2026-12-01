@@ -17,7 +17,7 @@
     "demo": "node scripts/start.ts --demo --dev",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "npm run test:unit && npm run test:http",
-    "test:unit": "node --test test/competition.test.js test/reloaded.test.js test/audit.test.js test/urls.test.js test/deepspace.test.js test/import.test.js test/stats.test.js test/store.test.js test/commands.test.js",
+    "test:unit": "node --test test/competition.test.js test/reloaded.test.js test/audit.test.js test/urls.test.js test/deepspace.test.js test/import.test.js test/stats.test.js test/store.test.js test/commands.test.js test/matcherino.test.js",
     "test:http": "npm run build && node --test test/http.test.js"
   },
   "dependencies": {

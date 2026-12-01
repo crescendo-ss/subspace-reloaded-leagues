@@ -16,7 +16,7 @@ export const seasonCommands = [
   // Rosters once squads exist
   'kick', 'offer', 'trade',
   // The season
-  'schedule', 'playoffSpots', 'playoffs', 'propose', 'proposeNow', 'decide', 'sync', 'abandon', 'correctMetric', 'rule',
+  'schedule', 'playoffSpots', 'prizePool', 'playoffs', 'propose', 'proposeNow', 'decide', 'sync', 'abandon', 'correctMetric', 'rule',
 ] as const;
 export type SeasonCommand = (typeof seasonCommands)[number];
 // While a live draft runs, the pool and the rosters belong to it

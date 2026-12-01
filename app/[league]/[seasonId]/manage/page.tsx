@@ -6,6 +6,7 @@ import { Icon } from '@/components/symbols';
 import { freePlayers, ruleLimits } from '@/src/league';
 import { methodOf, methods as formationMethods } from '@/src/formation';
 import { rated } from '@/src/draft';
+import { tournamentUrl } from '@/src/matcherino';
 import { squadsText } from '@/src/squad-builder';
 export const metadata = { title: 'Season management', ...noIndex };
 export default async function LeagueDesk(props: LeaguePage) {
@@ -89,6 +90,11 @@ export default async function LeagueDesk(props: LeaguePage) {
                 </Command>
               </Setting>
             )}
+            <Setting name="Prize pool" note={s.matcherino ? <>Shows the pot of <a href={tournamentUrl(s.matcherino)}>Matcherino tournament {s.matcherino}</a> on the league’s home page, updated every minute. Clear the field to take it off.</> : 'Paste the Matcherino tournament that crowdfunds this season’s prizes, and its pot shows on the league’s home page.'}>
+              <Command s={s} command="prizePool" label="Save">
+                <Field name="tournament" label="Matcherino tournament" defaultValue={s.matcherino ? tournamentUrl(s.matcherino) : ''} placeholder="matcherino.com/tournaments/…" required={false} />
+              </Command>
+            </Setting>
             {!s.squads.length && !s.matches.length && !s.draft && (
               <Setting name="Import a season played elsewhere" note="Fills this season from one JSON file: squads and draft, every result with its scoreboard, and the playoffs as they were played. Nothing changes unless the whole file is accepted. The format is in the README.">
                 <Command s={s} command="importSeason" label="Import season">

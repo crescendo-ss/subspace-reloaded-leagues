@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { loadLeagueHome } from '@/app/data';
 import { absoluteUrl, jsonLd, leagueMetadata } from '@/app/seo';
 import { database } from '@/src/runtime';
+import { dollars, prizePool } from '@/src/matcherino';
 import { CaptainInterest, MatchRows, Panel, Rankings, SignUp, WaitingPanel, seriesLabel, squad } from '@/components/league';
 import { checkInTime, hasConfirmedTime, isUpcoming, MatchCard } from '@/components/match-card';
 import { Icon } from '@/components/symbols';
@@ -74,6 +75,8 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
     ? await (await database()).championships(priorSeason.id)
     : [];
   const returningChampions = new Set(priorTitle?.roster);
+  // The crowdfunded pot, when the season has one and Matcherino answers
+  const pool = preseason && s.matcherino ? await prizePool(s.matcherino) : null;
   // The last few results, newest first, to sit beside what is coming
   const ended = (m: (typeof s.matches)[number]) => m.attempts.at(-1)?.endedAt ?? m.result?.recordedAt ?? '';
   const latest = s.matches.filter((m) => m.result).sort((a, b) => ended(b).localeCompare(ended(a)) || b.number - a.number).slice(0, 4);
@@ -101,6 +104,14 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
               <Link href={base + '/draft'}>Draft starts</Link>
               <Deadline iso={s.draftAt} expired="Waiting for the draft to open" />
             </div>
+          )}
+          {pool && (
+            <p className="prize-pool">
+              <span>Prize pool</span>
+              <strong>{dollars(pool.pot)}</strong>
+              {pool.goal > 0 && <span>of {dollars(pool.goal)} goal</span>}
+              <a href={pool.url}>Contribute on Matcherino</a>
+            </p>
           )}
           {s.draft ? <Link className="button primary" href={base + '/draft'}>Open draft room</Link>
             : enlisted ? <>

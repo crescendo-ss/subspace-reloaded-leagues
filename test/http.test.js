@@ -158,6 +158,16 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
   // The league's roster lists pilots in the order they signed up, not by profile ID
   for (const p of [b, a]) await action(p, 'enlist');
   assert.match(await (await get('/winter-league')).text(), /id="signed-up"[^]*\/winter-league\/pilots\/20"[^]*\/winter-league\/pilots\/10"/);
+  // A season linked to its Matcherino tournament shows the pot in its banner; one Matcherino cannot answer for shows none
+  assert.doesNotMatch(await (await get('/winter-league')).text(), /class="prize-pool"/);
+  await action(op, 'prizePool', { tournament: 'https://matcherino.com/tournaments/228433' });
+  assert.match(
+    await (await get('/winter-league')).text(),
+    /class="prize-pool"><span>Prize pool<\/span><strong>\$50<\/strong><span>of [^<]*(<!-- -->)?\$1,000[^]*?href="https:\/\/matcherino.com\/tournaments\/228433">Contribute on Matcherino</,
+  );
+  await action(op, 'prizePool', { tournament: '1' });
+  assert.doesNotMatch(await (await get('/winter-league')).text(), /class="prize-pool"/);
+  await action(op, 'prizePool', { tournament: '' });
   assert.match(await (await get('/winter-league', { cookie: a })).text(), /You’re signed up[^]*>I am willing to captain<\/button>/);
   assert.match(await (await get('/', { cookie: a })).text(), /You’re signed up\./);
   // A visitor who pressed "Sign up" before signing in comes back from sign-in already signed up: what they

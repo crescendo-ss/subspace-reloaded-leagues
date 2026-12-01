@@ -91,6 +91,7 @@ export async function submitCommand(
     await execute(actor, seasonId, revision, command, fields);
     refresh();
     if (command === 'proposeNow') return { message: 'Request sent to the opposing captain.' };
+    if (command === 'prizePool') return { message: fields.tournament?.trim() ? 'Prize pool linked.' : 'Prize pool removed.' };
     if (command === 'setDraftDate') return { message: fields.opensAt ? 'Draft date saved.' : 'Draft date cleared.' };
     return { message: command === 'enlist' ? 'You are signed up.' : command === 'importSeason' ? 'Season imported.' : command === 'importStats' ? 'Statistics updated.' : 'League updated.' };
   } catch (error) {

@@ -11,6 +11,13 @@ const people = new Map([
 let fixture;
 globalThis.fetch = async (url, req) => {
   const target = String(url);
+  // Matcherino knows one tournament, with $50 of a $1,000 goal; any other is an error
+  if (target.startsWith('https://api.matcherino.com/')) {
+    const id = Number(new URL(target).searchParams.get('id'));
+    return id === 228433
+      ? Response.json({ status: 200, body: { id, balance: 5000, meta: { goal: 100000 } } })
+      : Response.json({ status: 500, body: null }, { status: 500 });
+  }
   if (
     !target.startsWith('https://auth.subspacereloaded.com/') &&
     !target.startsWith('https://matchmaking.subspacereloaded.com/')

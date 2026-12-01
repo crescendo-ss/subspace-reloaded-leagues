@@ -4,6 +4,7 @@ import { clockOut, endDraft as closeDraft, move, resumeDraft, startDraft, undoPi
 import { importRosters } from './import-rosters.ts';
 import { importSeason } from './import-season.ts';
 import { importStats } from './import-stats.ts';
+import { tournamentId } from './matcherino.ts';
 import type {
   Season,
   Squad,
@@ -478,6 +479,14 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       );
       s.playoffSpots = +p.spots;
       return;
+    // The Matcherino tournament whose pot the season's pages show; an empty field takes it off
+    case 'prizePool': {
+      operator();
+      const id = tournamentId(p.tournament ?? '');
+      need(!p.tournament?.trim() || id, 'Enter a Matcherino tournament address or ID, like matcherino.com/tournaments/228433.');
+      s.matcherino = id;
+      return;
+    }
     case 'setDraftDate': {
       operator();
       setup();

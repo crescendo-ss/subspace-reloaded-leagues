@@ -17,7 +17,7 @@ import { activeProposal } from './attempts.ts';
 const seasonFields = [
   'id', 'league', 'slug', 'revision', 'name', 'closed', 'gameType', 'format', 'bestOf', 'minPerTeam', 'playoffSpots',
   'reviewTrades', 'enlistedOpen', 'players', 'signups', 'volunteers', 'salaries', 'rules', 'formation', 'draft',
-  'draftAt', 'draftFinished', 'picks', 'trades', 'bracket', 'champion',
+  'draftAt', 'draftFinished', 'picks', 'trades', 'bracket', 'champion', 'matcherino',
 ] as const satisfies readonly (keyof StoredSeason)[];
 const squadFields = ['id', 'name', 'roster', 'captain'] as const satisfies readonly (keyof Squad)[];
 const matchFields = ['id', 'home', 'away', 'round', 'series', 'proposal', 'result', 'rulings', 'statRulings'] as const satisfies readonly (keyof Match)[];

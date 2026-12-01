@@ -10,6 +10,7 @@ export function resourceState(s: Season) {
   }
   record('registration', s.enlistedOpen);
   record('rules', s.rules ?? []);
+  record('prize', s.matcherino ?? null);
   record('draft', [s.draft, s.draftFinished, s.salaries, s.picks, s.formation, s.draftAt ?? null]);
   record('formation', [Object.keys(s.players), s.squads]);
   record(
@@ -107,6 +108,8 @@ function dependencies(s: Season, actor: Actor, command: string, p: Record<string
       return [];
     case 'playoffSpots':
       return ['seeds'];
+    case 'prizePool':
+      return ['prize'];
     case 'endDraft':
     case 'undoPick':
     case 'reopenDraft':

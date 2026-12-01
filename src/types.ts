@@ -171,6 +171,8 @@ export interface Season {
   champion: string | null;
   championRoster?: number[];
   draftAt?: string | null;
+  // The Matcherino tournament that crowdfunds the season's prize pool, by its ID
+  matcherino?: number | null;
   draft: Draft | null;
   salaries: Record<number, number>;
   picks: DraftPick[];
