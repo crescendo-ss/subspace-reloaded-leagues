@@ -183,7 +183,10 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
     const joined = await read();
     assert.ok(Object.hasOwn(joined.players, 30));
     assert.deepEqual(joined.volunteers, [30]);
-    assert.match(await (await get('/winter-league', { cookie: newcomer })).text(), /You have said you are willing to captain/);
+    const home = await (await get('/winter-league', { cookie: newcomer })).text();
+    assert.match(home, /You have said you are willing to captain/);
+    // The league home lists who is willing to captain, for anyone to see
+    assert.match(await (await get('/winter-league')).text(), /id="captain-hopefuls-title">Willing to captain<[^]*href="\/winter-league\/pilots\/30"[^]*id="signup-roster-title"/);
     await action(newcomer, 'withdraw');
     // A sign-up that cannot be finished does not stand in the way of signing in
     const again = await get('/auth/login');

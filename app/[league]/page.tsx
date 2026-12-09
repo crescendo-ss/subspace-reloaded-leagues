@@ -70,6 +70,9 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
   const joined = (id: string) => s.signups?.[Number(id)] ?? '';
   const signedUp = Object.entries(s.players).sort(([a], [b]) => joined(a).localeCompare(joined(b)));
   const showSignups = preseason && !s.draft;
+  // Pilots who said they are willing to captain, in the same sign-up order as the roster
+  const willing = new Set(s.volunteers ?? []);
+  const captainHopefuls = signedUp.filter(([id]) => willing.has(Number(id)));
   const priorSeason = seasons.find((_, index) => seasons[index - 1]?.id === s.id);
   const [priorTitle] = showSignups && signedUp.length && priorSeason
     ? await (await database()).championships(priorSeason.id)
@@ -157,9 +160,23 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
         </aside>
       )}
       <SeasonTimeline s={s} />
+      {showSignups && captainHopefuls.length > 0 && (
+        <section id="captains" className="signup-roster" aria-labelledby="captain-hopefuls-title">
+          <Panel framed title={<><span id="captain-hopefuls-title">Willing to captain</span><small>{captainHopefuls.length} {captainHopefuls.length === 1 ? 'pilot' : 'pilots'}</small></>}>
+            <ul className="name-list">
+              {captainHopefuls.map(([id, name]) => (
+                <li key={id}>
+                  <Link href={'/' + league.slug + '/pilots/' + id} title={name}>{name}</Link>
+                  {priorTitle && returningChampions.has(Number(id)) && <Trophy label={'Champion · ' + priorTitle.name} />}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </section>
+      )}
       {showSignups && (
         <section id="signed-up" className="signup-roster" aria-labelledby="signup-roster-title">
-          <Panel framed title={<><span id="signup-roster-title">Signed-up pilots</span>{!!s.volunteers?.length && <small>{s.volunteers.length} willing to captain</small>}</>}>
+          <Panel framed title={<><span id="signup-roster-title">Signed-up pilots</span>{signedUp.length > 0 && <small>{signedUp.length} signed up</small>}</>}>
             {signedUp.length ? (
               <ul className="name-list">
                 {signedUp.map(([id, name]) => (

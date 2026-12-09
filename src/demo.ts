@@ -97,6 +97,8 @@ async function demoLeagues(store: Store, firstLeague: string) {
     if (name) s.players[id] = String(name);
   }
   demoSignups(s);
+  // A couple of the pilots have said they are willing to captain
+  s.volunteers = [113, 143].filter((id) => Object.hasOwn(s.players, id));
   await store.insert(s);
 }
 // Sign-ups spread over the last day or so, the higher profile IDs most recently

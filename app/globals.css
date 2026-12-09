@@ -256,7 +256,7 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .signup-hero [data-command="withdraw"] button:hover { border-color: var(--ink); background: var(--raised); }
 .signup-roster { margin-bottom: var(--space-5); scroll-margin-top: calc(var(--offset) + var(--space-4)); }
 .signup-roster .panel { margin-bottom: 0; }
-.signup-roster .name-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(8.5rem, 13vw, 10rem)), 1fr)); gap: var(--space-2) var(--space-5); }
+.signup-roster .name-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(8.5rem, 13vw, 10rem)), 1fr)); gap: var(--space-2) var(--space-5); }
 .signup-roster .name-list li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-block: var(--space-1); }
 .signup-roster .name-list a { overflow: hidden; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .signup-roster .title-trophy { flex: none; }
