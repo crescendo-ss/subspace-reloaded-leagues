@@ -508,7 +508,10 @@ test('an operator sets every pilot’s salary in one step, until the draft start
   // An empty field leaves a pilot as they were, and zero is a salary
   assert.deepEqual([s.salaries[1], s.salaries[2], s.salaries[3]], [12, undefined, 0]);
   // One bad entry and nothing in the form is applied
-  assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-2': '-3' }), /Pilot 2 needs a nonnegative whole-number salary/);
+  assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-2': '-3' }), /Pilot 2 needs a salary of 0 or more, in steps of a half/);
+  assert.throws(() => apply(s, op, 'salaries', { 'pilot-2': '2.25' }), /in steps of a half/);
+  apply(s, op, 'salaries', { 'pilot-2': '7.5' });
+  assert.equal(s.salaries[2], 7.5);
   assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-9': '4' }), /Pilot 9 has not signed up/);
   assert.equal(s.salaries[1], 12);
   assert.throws(() => apply(s, actor(1), 'salaries', { 'pilot-1': '99' }), /operator/);

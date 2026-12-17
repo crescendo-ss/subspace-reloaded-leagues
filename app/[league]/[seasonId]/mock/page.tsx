@@ -2,6 +2,7 @@ import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { seasonMetadata } from '@/app/seo';
 import { MockDraft } from '@/components/mock-draft';
 import type { DraftPool } from '@/src/draft';
+import { validSalary } from '@/src/salary-survey';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'mock', 'Mock draft', ({ season: s }) =>
@@ -11,7 +12,7 @@ export default async function MockPage(props: LeaguePage) {
   const squads = s.squads.map((t) => ({ ...t, roster: [t.captain] }));
   const players = Object.fromEntries(
     Object.entries(s.players).filter(
-      ([id]) => Number.isSafeInteger(s.salaries[+id]) || squads.some((t) => t.captain === +id),
+      ([id]) => validSalary(s.salaries[+id]) || squads.some((t) => t.captain === +id),
     ),
   );
   const practice = squads.length < 2 || Object.keys(players).length <= squads.length;

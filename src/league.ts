@@ -2,6 +2,7 @@ import { activeProposal, canReschedule, isActive, isPending, quickCheckInMinutes
 import { lockedDuringDraft } from './commands.ts';
 import { clockOut, endDraft as closeDraft, move, resumeDraft, startDraft, undoPick } from './draft.ts';
 import { importRosters } from './import-rosters.ts';
+import { validSalary } from './salary-survey.ts';
 import { importSeason } from './import-season.ts';
 import { importStats } from './import-stats.ts';
 import { tournamentId } from './matcherino.ts';
@@ -433,9 +434,8 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
           !s.draftFinished &&
           Object.hasOwn(s.players, id) &&
           String(p.salary ?? '').trim() &&
-          Number.isSafeInteger(salary) &&
-          salary >= 0,
-        'Choose a signed-up pilot and a nonnegative whole-number salary before the draft.',
+          validSalary(salary),
+        'Choose a signed-up pilot and a salary of 0 or more, in steps of a half, before the draft.',
       );
       s.salaries[id] = salary;
       return;
@@ -451,7 +451,7 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
         if (!id || String(value ?? '').trim() === '') continue;
         const salary = Number(value);
         need(Object.hasOwn(s.players, id), 'Pilot ' + id + ' has not signed up.');
-        need(Number.isSafeInteger(salary) && salary >= 0, s.players[id] + ' needs a nonnegative whole-number salary.');
+        need(validSalary(salary), s.players[id] + ' needs a salary of 0 or more, in steps of a half.');
         changes.push([id, salary]);
       }
       for (const [id, salary] of changes) s.salaries[id] = salary;

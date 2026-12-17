@@ -357,6 +357,28 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .pilot-grid.editable { flex-basis: 100%; }
 .pilot-grid.editable li { align-items: center; padding-block: 5px; }
 .pilot-grid input { width: 4.5rem; min-height: 32px; padding: 0 var(--space-2); text-align: right; font-size: 14px; }
+.pilot-grid select { width: 7.5rem; min-height: 32px; padding: 0 var(--space-2); font-size: 14px; }
+.survey-grid li:has(option[value=""]:checked) small { color: var(--ink); font-weight: 600; }
+.survey-rubric { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
+.survey-rubric div { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: var(--space-4); padding-block: 6px; border-bottom: 1px solid var(--line); }
+.survey-rubric dt b { display: inline-block; min-width: 3.5rem; font-variant-numeric: tabular-nums; }
+.survey-rubric dd { margin: 0; color: var(--ink-dim); }
+.survey-rubric ~ p { margin: var(--space-2) 0 0; max-width: 46rem; }
+.survey-steps { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding-left: 1.25rem; max-width: 46rem; }
+.survey-steps + p { max-width: 46rem; }
+.form-grid > .table-wrap { flex-basis: 100%; }
+.table-wrap select { min-height: 32px; padding: 0 var(--space-2); font-size: 14px; }
+.tune-up { color: var(--signal-bright); }
+.tune-down { color: var(--alert); }
+.matchup { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-4) 0; }
+.matchup-question { margin: 0; font: 600 16px/24px var(--font-text); }
+.matchup-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); width: min(100%, 36rem); }
+.matchup-choice { position: relative; display: grid; justify-items: center; gap: var(--space-2); }
+.matchup-choice > a { color: var(--ink-dim); font-size: 13px; }
+button.matchup-pilot { width: 100%; min-height: 72px; border-radius: var(--radius-sm); font: 600 18px/24px var(--font-text); }
+.matchup-or { position: absolute; top: 36px; right: calc(-1 * var(--space-6) / 2); transform: translate(50%, -50%); color: var(--ink-dim); font-size: 13px; }
+@media (max-width: 520px) { .matchup-choices { gap: var(--space-4); } .matchup-or { display: none; } }
+@media (max-width: 640px) { .survey-rubric div { grid-template-columns: 1fr; gap: 2px; } }
 .form-grid:has(> .pilot-grid) + .setting, .pilot-grid + .setting { margin-top: var(--space-4); border-top: 1px solid var(--line); }
 /* A disclosure inside a settings row is the row's own control, not a section */
 .setting-control > .disclosure { width: 100%; margin: 0; }

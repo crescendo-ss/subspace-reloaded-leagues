@@ -1,5 +1,6 @@
 // Shared by the authoritative live draft and the browser's private mock draft.
 import type { Squad } from './types.ts';
+import { validSalary } from './salary-survey.ts';
 
 export type DraftFormat = 'regular' | 'auction';
 // `turn` is the draft turn a regular pick was made on, so the board can place it in its round. `at` is the
@@ -102,7 +103,7 @@ export function blocked(pool: DraftPool, squad: string, player: number): Block |
   if (!Object.hasOwn(pool.players, player) || pool.squads.some((s) => s.roster.includes(player)))
     return { message: 'Already selected or outside the pool.', brief: 'Already selected' };
   if (!placesLeft(pool, squad)) return { message: 'Squad is full.', brief: 'Squad full' };
-  if (rated(pool) && !Number.isSafeInteger(pool.salaries[player])) return { message: 'Awaiting salary.', brief: 'No salary' };
+  if (rated(pool) && !validSalary(pool.salaries[player])) return { message: 'Awaiting salary.', brief: 'No salary' };
   for (const rule of pickValidators) {
     const reason = rule(pool, squad, player);
     if (reason) return typeof reason === 'string' ? { message: reason, brief: reason.replace(/\.$/, '') } : reason;
@@ -121,12 +122,12 @@ export function startDraft(pool: DraftPool, format: string, budget: number, orde
   if (format === 'regular' && order === 'salary') {
     requireDraft(rated(pool), 'Salary order requires pilot salaries.');
     requireDraft(
-      pool.squads.every((squad) => squad.roster.every((id) => Number.isSafeInteger(pool.salaries[id]))),
+      pool.squads.every((squad) => squad.roster.every((id) => validSalary(pool.salaries[id]))),
       'Set a salary for every rostered pilot, including captains, before opening a salary-order draft.',
     );
   }
   requireDraft(
-    !rated(pool) || available(pool).every((id) => Number.isSafeInteger(pool.salaries[id])),
+    !rated(pool) || available(pool).every((id) => validSalary(pool.salaries[id])),
     'Set a salary for every available pilot first.',
   );
   requireDraft(pool.squads.some((t) => placesLeft(pool, t.id) > 0), 'Every squad is already full.');

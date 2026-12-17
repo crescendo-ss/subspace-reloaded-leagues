@@ -24,6 +24,6 @@ export const lockedDuringDraft: readonly SeasonCommand[] = ['enlist', 'unenlist'
 // Commands that are not an edit to one season's record: handled by the service or the server action
 export const siteCommands = [
   'create', 'createLeague', 'deleteLeague', 'saveLeague', 'addOperator', 'removeOperator',
-  'login', 'logout', 'join', 'closeSeason', 'reopenSeason', 'demoOutcome',
+  'login', 'logout', 'join', 'closeSeason', 'reopenSeason', 'demoOutcome', 'rateSalaries', 'pickMatchup',
 ] as const;
 export type CommandName = SeasonCommand | (typeof siteCommands)[number];

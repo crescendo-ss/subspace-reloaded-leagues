@@ -11,6 +11,8 @@ import type { StoredSeason, Actor, League, Match, Squad } from './types.ts';
 import { inLeague, lookupActor } from './auth.ts';
 import { canSignUp, seasonPhase } from './phase.ts';
 import { activeProposal } from './attempts.ts';
+import { ladderRatings } from './ladder.ts';
+import { canPick, maxPicks, nextMatchup, parseRating, ratingsCsv, salaries, suggestions } from './salary-survey.ts';
 // What is published about a season, a squad and a match, by name. A page, the JSON API and anyone who asks
 // see these and nothing else, so a field added to what is stored stays private until it is listed here.
 // What is listed is published whole: a draft, a trade, a result and a ruling have no private parts.
@@ -258,4 +260,86 @@ export async function finishSignUp(sessionKey: string, intent: string | undefine
   } catch (error) {
     if (!(error instanceof Error && 'status' in error)) throw error;
   }
+}
+
+// The salary survey. Only pilots signed up for the season rate, never themselves, and only until the draft
+// starts, when salaries are settled. Each pilot sees their own answers; the operators see everyone's.
+const surveyOpen = (s: StoredSeason) => !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
+export async function salarySurvey(actor: Actor | null, id: string) {
+  const store = await database();
+  const s = await store.read(id);
+  const rater = actor && Object.hasOwn(s.players, actor.id) ? actor.id : null;
+  if (!rater) return { open: surveyOpen(s), rater, answers: new Map<number, number | null>(), picks: 0, next: null, more: false, suggested: new Map<number, number>() };
+  const [answers, all] = await Promise.all([store.salaryRatings(s.id, rater), store.salaryMatchups(s.id, rater)]);
+  const others = Object.keys(s.players).map(Number).filter((pilot) => pilot !== rater);
+  // Picks about pilots who have since withdrawn are left out
+  const picks = all.filter((m) => others.includes(m.a) && others.includes(m.b));
+  const more = canPick(others, picks);
+  return {
+    open: surveyOpen(s),
+    rater,
+    answers: new Map(answers.filter((a) => others.includes(a.pilot)).map((a) => [a.pilot, a.rating])),
+    picks: picks.length,
+    next: more ? nextMatchup(others, picks, rater) : null,
+    more,
+    suggested: suggestions(picks),
+  };
+}
+export async function pickMatchup(actor: Actor | null, id: string, fields: Record<string, string>) {
+  need(actor, 'Sign in to continue.', 401);
+  const store = await database();
+  const s = await store.read(id);
+  need(Object.hasOwn(s.players, actor.id), 'Only pilots signed up for this season take the salary survey.', 403);
+  need(surveyOpen(s), 'The salary survey closed when the draft started.', 409);
+  const a = Number(fields.a),
+    b = Number(fields.b);
+  const signed = (pilot: number) => pilot !== actor.id && Object.hasOwn(s.players, pilot);
+  need(a !== b && signed(a) && signed(b), 'That pair is no longer in the survey. Reload the page for the next one.', 409);
+  need(fields.pick === 'skip' || [a, b].includes(Number(fields.pick)), 'Choose one of the two pilots, or “Can’t say”.');
+  const others = Object.keys(s.players).map(Number).filter((pilot) => pilot !== actor.id);
+  const picks = (await store.salaryMatchups(s.id, actor.id)).filter((m) => others.includes(m.a) && others.includes(m.b));
+  need(canPick(others, picks), 'You have made all ' + maxPicks + ' picks. Tune your ratings below.', 409);
+  await store.saveMatchup(s.id, actor.id, a, b, fields.pick === 'skip' ? null : Number(fields.pick));
+}
+export async function rateSalaries(actor: Actor | null, id: string, fields: Record<string, string>) {
+  need(actor, 'Sign in to continue.', 401);
+  const store = await database();
+  const s = await store.read(id);
+  need(Object.hasOwn(s.players, actor.id), 'Only pilots signed up for this season take the salary survey.', 403);
+  need(surveyOpen(s), 'The salary survey closed when the draft started.', 409);
+  const answers: [number, number | null | undefined][] = [];
+  for (const [key, value] of Object.entries(fields)) {
+    const pilot = Number(key.match(/^pilot-(\d+)$/)?.[1]);
+    if (!pilot || pilot === actor.id || !Object.hasOwn(s.players, pilot)) continue;
+    const rating = parseRating(value);
+    need(!Number.isNaN(rating), 'Rate ' + s.players[pilot] + ' from 0 to 10 in steps of a half.');
+    answers.push([pilot, rating]);
+  }
+  await store.saveSalaryRatings(s.id, actor.id, answers);
+  return answers.filter(([, r]) => r !== undefined).length;
+}
+// What each rater's head-to-heads suggested, to set beside what they submitted
+async function suggestionsByRater(store: Awaited<ReturnType<typeof database>>, seasonId: string) {
+  const all = await store.salaryMatchups(seasonId);
+  const raters = [...new Set(all.map((m) => m.rater))];
+  return new Map(raters.map((rater) => [rater, suggestions(all.filter((m) => m.rater === rater))]));
+}
+// Where the survey stands, for the league's operators: each pilot's salary, and how far each rater got
+export async function salaryResults(actor: Actor | null, id: string) {
+  const store = await database();
+  const s = await store.read(id);
+  need(inLeague(actor, await store.league(s.league!))?.operator, 'League operator access required.', 403);
+  const [ratings, ladder] = await Promise.all([store.salaryRatings(s.id), ladderRatings()]);
+  const counted = ratings.filter((r) => Object.hasOwn(s.players, r.rater) && Object.hasOwn(s.players, r.pilot));
+  const others = Object.keys(s.players).length - 1;
+  const raters = Object.keys(s.players)
+    .map(Number)
+    .map((rater) => ({ id: rater, name: s.players[rater], answered: counted.filter((r) => r.rater === rater).length, of: others }))
+    .sort((a, b) => b.answered - a.answered || a.name.localeCompare(b.name));
+  return {
+    rows: salaries(s.players, counted, ladder ?? new Map()),
+    ladderRead: !!ladder,
+    raters,
+    csv: ratingsCsv(s.players, ratings, await suggestionsByRater(store, s.id)),
+  };
 }

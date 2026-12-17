@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { viewer } from './data';
-import { deleteLeague, execute, finishSignUp, newLeague, newSeason, setOperator, signUp, signUpIntent, updateLeague } from '@/src/service';
+import { deleteLeague, execute, finishSignUp, newLeague, newSeason, pickMatchup, rateSalaries, setOperator, signUp, signUpIntent, updateLeague } from '@/src/service';
 import { configuration, database } from '@/src/runtime';
 import { cookieOptions, demoSession, endSession, intentCookie, sessionCookie } from '@/src/auth';
 import { need } from '@/src/league';
@@ -82,6 +82,17 @@ export async function submitCommand(
       }
       await signUp(actor, seasonId, captain);
       redirect(next);
+    }
+    // Salary survey answers are kept apart from the season's record: see salary_ratings in src/store.ts
+    if (command === 'rateSalaries') {
+      const saved = await rateSalaries(actor, seasonId, fields);
+      refresh();
+      return { message: 'Saved. You have rated ' + saved + (saved === 1 ? ' pilot.' : ' pilots.') };
+    }
+    if (command === 'pickMatchup') {
+      await pickMatchup(actor, seasonId, fields);
+      refresh();
+      return { message: '' };
     }
     if (command === 'propose' || (command === 'setDraftDate' && fields.opensAt !== '')) {
       const utc = Date.parse(fields.opensAt + 'Z') + Number(fields.utcOffset ?? 0) * 60000;

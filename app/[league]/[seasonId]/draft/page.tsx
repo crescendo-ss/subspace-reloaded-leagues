@@ -50,6 +50,9 @@ export default async function DraftPage(props: LeaguePage) {
       </header>
       <div className="draft-room-links">
         <Link className="arrow-link" href={s.base + '/mock'}>Try a mock draft <Icon name="arrow" /></Link>
+        {!s.over && !s.draft && !s.draftFinished && !s.matches.length && (
+          <Link className="arrow-link" href={s.base + '/salaries'}>Salary survey <Icon name="arrow" /></Link>
+        )}
         {!actor && s.draft && (
           <Link className="arrow-link" href={signInHref(demo, s.base + '/draft')}>Captain sign in <Icon name="arrow" /></Link>
         )}

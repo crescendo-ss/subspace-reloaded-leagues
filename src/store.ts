@@ -16,7 +16,7 @@ import { announcementChanges, type PlayerAnnouncement } from './announcements.ts
 export const reservedLeagueSlugs = ['account', 'api', 'auth', 'leagues', 'seasons', 'webhooks', 'images', 'fonts', 'new'];
 export const reservedSeasonSlugs = ['new', 'seasons', 'manage', 'champions', 'pilots'];
 // Raised when the tables or the store's own functions change, so a development server reopens its connection
-export const storeVersion = 7;
+export const storeVersion = 9;
 
 // Postgres returns 64-bit integers as text. Profile IDs and millisecond times are well within a JS number.
 pg.types.setTypeParser(20, Number);
@@ -38,6 +38,31 @@ const announcementTable = `
     UNIQUE(season_id, event_key, player)
   );
   CREATE INDEX IF NOT EXISTS announcements_unread ON announcements(player, created_at DESC) WHERE read_at IS NULL;
+`;
+
+// The salary survey. Its answers are kept apart from the season, whose record is published, because only
+// the league's operators may see who rated whom. A rater's head-to-head picks suggest their ratings: a null
+// pick is "can't say". Their submitted ratings are what count: a null rating is "don't know".
+const salaryRatingTable = `
+  CREATE TABLE IF NOT EXISTS salary_ratings(
+    season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+    rater BIGINT NOT NULL,
+    pilot BIGINT NOT NULL,
+    rating NUMERIC(3,1),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(season_id, rater, pilot)
+  );
+  CREATE TABLE IF NOT EXISTS salary_matchups(
+    season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+    rater BIGINT NOT NULL,
+    low BIGINT NOT NULL,
+    high BIGINT NOT NULL,
+    a BIGINT NOT NULL,
+    pick BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY(season_id, rater, low, high),
+    CHECK (low < high AND (a = low OR a = high) AND (pick IS NULL OR pick = low OR pick = high))
+  );
 `;
 
 const tables = `
@@ -84,6 +109,7 @@ const tables = `
   CREATE INDEX IF NOT EXISTS match_stats_player ON match_stats(player);
   CREATE INDEX IF NOT EXISTS match_stats_league ON match_stats(league);
   ${announcementTable}
+  ${salaryRatingTable}
 `;
 
 // Changes to a database that already exists, in order. `tables` always describes the newest shape, so a new
@@ -96,6 +122,8 @@ export const migrations: string[] = [
      ADD COLUMN IF NOT EXISTS finished BOOLEAN GENERATED ALWAYS AS ((data ->> 'champion') IS NOT NULL OR coalesce((data ->> 'closed')::boolean, false)) STORED,
      ADD COLUMN IF NOT EXISTS started BOOLEAN GENERATED ALWAYS AS (json_array_length(data -> 'matches') > 0) STORED`,
   announcementTable,
+  // 3. The salary survey
+  salaryRatingTable,
 ];
 
 function attempts(s: Season) {
@@ -443,6 +471,57 @@ export async function openStore(
         kills: Number(row.kills),
         deaths: Number(row.deaths),
       }));
+    },
+    // One pilot's salary survey answers, or with no rater everyone's
+    async salaryRatings(seasonId: string, rater?: number) {
+      const { rows } = await query(
+        `SELECT rater, pilot, rating, updated_at FROM salary_ratings
+         WHERE season_id=$1 AND ($2::bigint IS NULL OR rater=$2) ORDER BY rater, pilot`,
+        [seasonId, rater ?? null],
+      );
+      return rows.map((row) => ({
+        rater: Number(row.rater),
+        pilot: Number(row.pilot),
+        rating: row.rating === null ? null : Number(row.rating),
+        updatedAt: (row.updated_at as Date).toISOString(),
+      }));
+    },
+    // A rating of undefined takes the answer back; null is "don't know"
+    saveSalaryRatings(seasonId: string, rater: number, answers: [number, number | null | undefined][]) {
+      return transaction(async (tx) => {
+        for (const [pilot, rating] of answers) {
+          if (rating === undefined)
+            await tx('DELETE FROM salary_ratings WHERE season_id=$1 AND rater=$2 AND pilot=$3', [seasonId, rater, pilot]);
+          else
+            await tx(
+              `INSERT INTO salary_ratings(season_id,rater,pilot,rating) VALUES($1,$2,$3,$4)
+               ON CONFLICT(season_id,rater,pilot) DO UPDATE SET rating=EXCLUDED.rating, updated_at=now()
+               WHERE salary_ratings.rating IS DISTINCT FROM EXCLUDED.rating`,
+              [seasonId, rater, pilot, rating],
+            );
+        }
+      });
+    },
+    // A rater's head-to-head picks in the order made, or with no rater everyone's
+    async salaryMatchups(seasonId: string, rater?: number) {
+      const { rows } = await query(
+        `SELECT rater, low, high, a, pick FROM salary_matchups
+         WHERE season_id=$1 AND ($2::bigint IS NULL OR rater=$2) ORDER BY rater, created_at`,
+        [seasonId, rater ?? null],
+      );
+      return rows.map((row) => {
+        const a = Number(row.a);
+        return { rater: Number(row.rater), a, b: Number(row.low) === a ? Number(row.high) : Number(row.low), pick: row.pick === null ? null : Number(row.pick) };
+      });
+    },
+    // One pick for each pair: a second press on the same pair, from a double click or a stale page, is ignored
+    async saveMatchup(seasonId: string, rater: number, a: number, b: number, pick: number | null) {
+      const { rowCount } = await query(
+        `INSERT INTO salary_matchups(season_id,rater,low,high,a,pick) VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT(season_id,rater,low,high) DO NOTHING`,
+        [seasonId, rater, Math.min(a, b), Math.max(a, b), a, pick],
+      );
+      return rowCount > 0;
     },
     // A test run removes its own schema when it is done.
     async close({ drop = false } = {}) {

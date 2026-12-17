@@ -277,7 +277,7 @@ export default async function LeagueDesk(props: LeaguePage) {
                     return (
                       <li key={id}>
                         <span><Link href={'/' + s.leagueSlug + '/pilots/' + id}>{s.players[id]}</Link><small>{t ? t.name + (t.captain === id ? ' · captain' : '') : 'Not on a squad' + (willing.has(id) ? ' · willing to captain' : '')}</small></span>
-                        <input name={'pilot-' + id} type="number" min={0} step={1} defaultValue={Number.isFinite(s.salaries[id]) ? s.salaries[id] : undefined} placeholder="–" aria-label={'Salary for ' + s.players[id]} />
+                        <input name={'pilot-' + id} type="number" min={0} step={0.5} defaultValue={Number.isFinite(s.salaries[id]) ? s.salaries[id] : undefined} placeholder="–" aria-label={'Salary for ' + s.players[id]} />
                       </li>
                     );
                   })}

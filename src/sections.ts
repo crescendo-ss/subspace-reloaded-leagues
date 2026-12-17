@@ -16,6 +16,7 @@ export const seasonSections: SeasonSection[] = [
   { route: 'stats', label: 'Statistics', tab: true, sitemap: true },
   { route: 'matches', label: 'Match', under: 'schedule' },
   { route: 'mock', label: 'Mock draft', under: 'draft' },
+  { route: 'salaries', label: 'Salary survey', under: 'draft' },
   { route: 'manage', label: 'Manage season' },
 ];
 // The tab a page lights: its own, or the one it is reached from
