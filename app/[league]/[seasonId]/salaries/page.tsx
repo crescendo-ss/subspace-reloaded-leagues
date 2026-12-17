@@ -2,11 +2,12 @@ import Link from 'next/link';
 import { noIndex } from '@/app/seo';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
 import { Command, Disclosure, Panel, SignInPrompt, Table } from '@/components/league';
-import { Matchup } from '@/components/matchup';
+import { Matchup, PickMeter } from '@/components/matchup';
+import { RatingTuner, type TunerRow } from '@/components/rating-tuner';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { salaryResults, salarySurvey } from '@/src/service';
 import { ladderUrl, reloadedProfile } from '@/src/ladder';
-import { maxPicks, minPicks, ratingSteps, rubric, suggestLow, suggestHigh, surveyWeight, trimShare } from '@/src/salary-survey';
+import { maxPicks, minPicks, rubric, suggestLow, suggestHigh, surveyWeight, trimShare } from '@/src/salary-survey';
 
 export const metadata = { title: 'Salary survey', ...noIndex };
 
@@ -29,21 +30,18 @@ export default async function SalarySurvey(props: LeaguePage) {
         s.players[a].localeCompare(s.players[b]),
     );
   const submitted = pilots.filter((id) => survey.answers.has(id)).length;
-  const tuned = pilots.filter((id) => {
-    const mine = survey.answers.get(id), hint = survey.suggested.get(id);
-    return typeof mine === 'number' && hint !== undefined && mine !== hint;
-  }).length;
   const unanswered = pilots.length - submitted;
   const ready = survey.picks >= minPicks || submitted > 0;
   const next = s.base + '/salaries';
-  const change = (id: number) => {
-    const mine = survey.answers.get(id), hint = survey.suggested.get(id);
-    if (mine === undefined) return <span className="muted">Not submitted</span>;
-    if (mine === null) return <span className="muted">Don’t know</span>;
-    if (hint === undefined) return <span className="muted">Your own</span>;
-    const d = mine - hint;
-    return d === 0 ? <span className="muted">As suggested</span> : <b className={d > 0 ? 'tune-up' : 'tune-down'}>{(d > 0 ? '+' : '−') + Math.abs(d)}</b>;
-  };
+  const rows: TunerRow[] = pilots.map((id) => {
+    const answer = survey.answers.get(id), hint = survey.suggested.get(id);
+    return {
+      ...pilot(id),
+      suggested: hint,
+      start: answer !== undefined ? (answer === null ? 'unsure' : String(answer)) : hint !== undefined ? String(hint) : '',
+      saved: answer !== undefined,
+    };
+  });
   return (
     <>
       <SeasonBreadcrumbs season={s} items={[['Draft room', s.base + '/draft'], ['Salary survey', next]]} />
@@ -86,24 +84,26 @@ export default async function SalarySurvey(props: LeaguePage) {
         <p className="notice">The salary survey closed when the draft started.</p>
       ) : (
         <>
-          <Panel framed title={<>Head-to-heads<small>{survey.picks} of {survey.picks > maxPicks ? survey.picks : minPicks + '–' + maxPicks}</small></>}>
+          <Panel framed title={<>Head-to-heads<small>{survey.picks} {survey.picks === 1 ? 'pick' : 'picks'}</small></>}>
+            <PickMeter picks={survey.picks} min={minPicks} max={maxPicks} />
             {survey.next ? (
               <>
                 <Matchup key={survey.next.join('-')} seasonId={s.id} a={pilot(survey.next[0])} b={pilot(survey.next[1])} />
-                <p className="muted">
+                <p className="faceoff-note">
                   {survey.picks < minPicks
                     ? minPicks - survey.picks + ' more ' + (minPicks - survey.picks === 1 ? 'pick' : 'picks') + ' until your suggested ratings appear.'
-                    : 'Your suggestions are below. More picks sharpen them, up to ' + maxPicks + '.'}
+                    : <>Your suggested ratings are ready <a href="#your-ratings">below</a>. More picks sharpen them, up to {maxPicks}.</>}
                 </p>
               </>
             ) : (
-              <p className="muted">
+              <p className="faceoff-note">
                 You’ve made your picks. If more pilots sign up, a few more head-to-heads will appear here so you can place them.
               </p>
             )}
           </Panel>
 
           {ready && (
+            <section id="your-ratings">
             <Panel
               framed
               title={<>Your ratings<small>{submitted} of {pilots.length} submitted</small></>}
@@ -111,36 +111,14 @@ export default async function SalarySurvey(props: LeaguePage) {
               <p className="muted">
                 {submitted === 0
                   ? 'Not submitted yet. Each rating starts at your suggestion: change any you disagree with, then submit. Nothing counts until you do.'
-                  : (tuned ? 'You changed ' + tuned + (tuned === 1 ? ' rating' : ' ratings') + ' from the suggestion. ' : 'Your ratings match the suggestions. ') +
-                    (unanswered ? unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted rating yet, such as a new sign-up.' : '')}
+                  : (unanswered ? unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted rating yet, such as a new sign-up.' : '')}
               </p>
               <Command s={s} command="rateSalaries" label={submitted ? 'Save ratings' : 'Submit ratings'} weight="primary">
-                <Table
-                  numericFrom={2}
-                  columnClass={(i) => (i === 0 ? 'rank' : undefined)}
-                  headers={['#', 'Pilot', 'Suggested', 'Your rating', 'Change']}
-                  hints={{ Suggested: 'From your head-to-heads: ' + suggestLow + ' for the lowest, ' + suggestHigh + ' for the highest', Change: 'Your rating against the suggestion' }}
-                  rows={pilots.map((id, i) => {
-                    const answer = survey.answers.get(id), hint = survey.suggested.get(id);
-                    const start = answer !== undefined ? (answer === null ? 'unsure' : String(answer)) : hint !== undefined ? String(hint) : '';
-                    return [
-                      hint === undefined ? '' : i + 1,
-                      <a key={id} href={reloadedProfile(s.players[id])} target="_blank" rel="noreferrer" className="plain-link">{s.players[id]}</a>,
-                      hint ?? <span className="muted" title="Not compared yet, or only “Can’t say”">–</span>,
-                      // Keyed by what it starts at, so after saving it remounts as the choice the form resets to
-                      <select key={start} name={'pilot-' + id} defaultValue={start} aria-label={'Rating for ' + s.players[id]}>
-                        <option value="">–</option>
-                        <option value="unsure">Don’t know</option>
-                        {ratingSteps.map((n) => (
-                          <option key={n} value={n}>{n}</option>
-                        ))}
-                      </select>,
-                      change(id),
-                    ];
-                  })}
-                />
+                {/* Keyed by what the ratings start at, so after saving it starts afresh from what was saved */}
+                <RatingTuner key={rows.map((r) => r.start).join()} rows={rows} />
               </Command>
             </Panel>
+            </section>
           )}
         </>
       )}
