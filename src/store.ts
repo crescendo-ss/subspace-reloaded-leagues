@@ -11,12 +11,13 @@ import { invariant, need } from './league.ts';
 import { resourceState, updateVersions } from './revisions.ts';
 import { assignSeasonUrls, availableSlug } from './urls.ts';
 import { announcementChanges, type PlayerAnnouncement } from './announcements.ts';
+import { surveyOpen } from './salary-survey.ts';
 
 // Addresses are /league/season/page, so these names are taken by the site and by each league's own pages.
 export const reservedLeagueSlugs = ['account', 'api', 'auth', 'leagues', 'seasons', 'webhooks', 'images', 'fonts', 'new'];
 export const reservedSeasonSlugs = ['new', 'seasons', 'manage', 'champions', 'pilots'];
 // Raised when the tables or the store's own functions change, so a development server reopens its connection
-export const storeVersion = 9;
+export const storeVersion = 10;
 
 // Postgres returns 64-bit integers as text. Profile IDs and millisecond times are well within a JS number.
 pg.types.setTypeParser(20, Number);
@@ -148,6 +149,52 @@ function statRows(m: Match) {
 // What a match contributes to the statistics table, as text, so a change to it can be noticed
 const stats = (s: Season) =>
   new Map(s.matches.filter((m) => m.result).map((m) => [m.id, JSON.stringify([m.result!.recordedAt, !!m.series, statRows(m)])]));
+
+// A pilot who has started the salary survey is told about each pilot who signs up after they started and
+// whom they have not rated, so they can place the newcomer before the draft. The notice goes once they rate
+// that pilot, if either of them withdraws, or when the draft starts and the survey closes.
+async function syncSurveyNotices(tx: Query, s: Season) {
+  if (!surveyOpen(s)) {
+    await tx("DELETE FROM announcements WHERE season_id=$1 AND event_key LIKE 'survey:%'", [s.id]);
+    return;
+  }
+  const ids = Object.keys(s.players).map(Number);
+  await tx(
+    `DELETE FROM announcements WHERE season_id=$1 AND event_key LIKE 'survey:%'
+     AND (NOT player = ANY($2::bigint[]) OR NOT substring(event_key from 8)::bigint = ANY($2::bigint[]))`,
+    [s.id, ids],
+  );
+  const started = (
+    await tx(
+      `SELECT rater, min(at) AS since FROM (
+         SELECT rater, created_at AS at FROM salary_matchups WHERE season_id=$1
+         UNION ALL SELECT rater, updated_at FROM salary_ratings WHERE season_id=$1) began
+       GROUP BY rater`,
+      [s.id],
+    )
+  ).rows.filter((row) => Object.hasOwn(s.players, Number(row.rater)));
+  if (!started.length) return;
+  const rated = new Set((await tx('SELECT rater, pilot FROM salary_ratings WHERE season_id=$1', [s.id])).rows.map((row) => row.rater + ':' + row.pilot));
+  const draftAt = s.draftAt && Date.parse(s.draftAt) > Date.now() ? s.draftAt : null;
+  for (const row of started) {
+    const rater = Number(row.rater), since = (row.since as Date).getTime();
+    for (const pilot of ids) {
+      const joined = Date.parse(s.signups?.[pilot] ?? '');
+      if (pilot === rater || !(joined > since) || rated.has(rater + ':' + pilot)) continue;
+      const content = {
+        title: 'New pilot to rate',
+        detail: s.players[pilot] + ' signed up. Place them in a few head-to-heads before the draft.',
+        path: '/salaries',
+        ...(draftAt && { date: draftAt, deadline: 'draft' as const }),
+      };
+      await tx(
+        `INSERT INTO announcements (id, season_id, event_key, player, content, expires_at) VALUES($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (season_id, event_key, player) DO NOTHING`,
+        [randomUUID(), s.id, 'survey:' + pilot, rater, JSON.stringify(content), draftAt],
+      );
+    }
+  }
+}
 
 function championRoster(s: Season) {
   return s.champion ? s.squads.find((squad) => squad.id === s.champion)?.roster.slice() : undefined;
@@ -390,6 +437,9 @@ export async function openStore(
           const { add, remove, withdrawn } = announcementChanges(JSON.parse(original), s);
           if (remove.length) await tx('DELETE FROM announcements WHERE season_id=$1 AND event_key=ANY($2)', [s.id, remove]);
           if (withdrawn.length) await tx("DELETE FROM announcements WHERE season_id=$1 AND event_key='draft-date' AND player=ANY($2)", [s.id, withdrawn]);
+          const was = JSON.parse(original);
+          if (Object.keys(was.players ?? {}).join() !== Object.keys(s.players).join() || surveyOpen(was) !== surveyOpen(s))
+            await syncSurveyNotices(tx, s);
           for (const event of add) {
             await tx(
               `INSERT INTO announcements (id, season_id, event_key, player, content, expires_at)
@@ -489,6 +539,10 @@ export async function openStore(
     // A rating of undefined takes the answer back; null is "don't know"
     saveSalaryRatings(seasonId: string, rater: number, answers: [number, number | null | undefined][]) {
       return transaction(async (tx) => {
+        // An answer, "don't know" included, settles the notice asking for one
+        const answered = answers.filter(([, rating]) => rating !== undefined).map(([pilot]) => 'survey:' + pilot);
+        if (answered.length)
+          await tx('DELETE FROM announcements WHERE season_id=$1 AND player=$2 AND event_key = ANY($3)', [seasonId, rater, answered]);
         for (const [pilot, rating] of answers) {
           if (rating === undefined)
             await tx('DELETE FROM salary_ratings WHERE season_id=$1 AND rater=$2 AND pilot=$3', [seasonId, rater, pilot]);

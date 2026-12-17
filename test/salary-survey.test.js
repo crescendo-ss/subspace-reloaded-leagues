@@ -137,3 +137,30 @@ test('survey answers are saved, changed, taken back and kept per rater', async (
     [[3, 2, 3], [4, 2, null]],
   );
 });
+
+test('pilots who have started the survey are told about each later sign-up until they rate them', async (t) => {
+  const store = await testStore(t);
+  const s = season({ name: 'Notices' });
+  s.players = { 1: 'Ace', 2: 'Bee', 3: 'Cee' };
+  await store.insert(s);
+  // Ace has started; Bee has not
+  await store.saveMatchup(s.id, 1, 2, 3, 2);
+  await new Promise((done) => setTimeout(done, 30));
+  const join = (id, name) => store.edit(s.id, (live) => { live.players[id] = name; (live.signups ??= {})[id] = new Date().toISOString(); });
+  await join(4, 'Dee');
+  const notices = async (player) => (await store.unreadAnnouncements(player)).map((a) => a.title + ': ' + a.detail.split(' ')[0]);
+  assert.deepEqual(await notices(1), ['New pilot to rate: Dee']);
+  assert.deepEqual(await notices(2), []);
+  assert.deepEqual(await notices(4), []);
+  // Rating the newcomer, even "don't know", settles it; another sign-up brings another
+  await store.saveSalaryRatings(s.id, 1, [[4, null]]);
+  assert.deepEqual(await notices(1), []);
+  await join(5, 'Eve');
+  await join(6, 'Fay');
+  assert.deepEqual((await notices(1)).sort(), ['New pilot to rate: Eve', 'New pilot to rate: Fay']);
+  // A newcomer who withdraws takes their notice with them, and the draft closes the rest
+  await store.edit(s.id, (live) => { delete live.players[6]; });
+  assert.deepEqual(await notices(1), ['New pilot to rate: Eve']);
+  await store.edit(s.id, (live) => { live.draftFinished = true; });
+  assert.deepEqual(await notices(1), []);
+});

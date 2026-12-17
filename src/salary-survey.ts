@@ -22,6 +22,10 @@ export const rubric: { range: string; label: string; text: string }[] = [
   { range: '0–3', label: 'Beginner', text: 'New to the game or to 4v4, still learning the basics.' },
 ];
 
+// Pilots rate until the draft starts, when salaries are settled
+export const surveyOpen = (s: { closed?: boolean; champion: string | null; draft: unknown; draftFinished?: boolean; matches: unknown[] }) =>
+  !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
+
 export const validSalary = (n: number) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2);
 export const roundHalf = (n: number) => Math.round(n * 2) / 2;
 

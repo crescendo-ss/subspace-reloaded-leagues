@@ -12,7 +12,7 @@ import { inLeague, lookupActor } from './auth.ts';
 import { canSignUp, seasonPhase } from './phase.ts';
 import { activeProposal } from './attempts.ts';
 import { ladderRatings } from './ladder.ts';
-import { canPick, maxPicks, nextMatchup, parseRating, ratingsCsv, salaries, suggestions } from './salary-survey.ts';
+import { canPick, surveyOpen, maxPicks, nextMatchup, parseRating, ratingsCsv, salaries, suggestions } from './salary-survey.ts';
 // What is published about a season, a squad and a match, by name. A page, the JSON API and anyone who asks
 // see these and nothing else, so a field added to what is stored stays private until it is listed here.
 // What is listed is published whole: a draft, a trade, a result and a ruling have no private parts.
@@ -264,7 +264,6 @@ export async function finishSignUp(sessionKey: string, intent: string | undefine
 
 // The salary survey. Only pilots signed up for the season rate, never themselves, and only until the draft
 // starts, when salaries are settled. Each pilot sees their own answers; the operators see everyone's.
-const surveyOpen = (s: StoredSeason) => !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
 export async function salarySurvey(actor: Actor | null, id: string) {
   const store = await database();
   const s = await store.read(id);
