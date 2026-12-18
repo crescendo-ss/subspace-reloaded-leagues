@@ -101,8 +101,8 @@ export default async function SalarySurvey(props: LeaguePage) {
                     : unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted salary yet, such as a new sign-up.'}
                 </p>
               )}
-              {/* Keyed by what the ratings start at, so after saving it starts afresh from what was saved */}
-              <RatingTuner key={rows.map((r) => r.start).join()} rows={rows} seasonId={s.id} revision={s.revision} label={submitted ? 'Save salaries' : 'Submit salaries'} />
+              {/* Not keyed: a refresh, from a sign-up or a save, merges into what the rater has open */}
+              <RatingTuner rows={rows} seasonId={s.id} revision={s.revision} label={submitted ? 'Save salaries' : 'Submit salaries'} />
             </Panel>
             </section>
           )}

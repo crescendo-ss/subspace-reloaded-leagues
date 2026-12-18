@@ -23,6 +23,22 @@ const clamp = (n: number) => Math.min(10, Math.max(0, Math.round(n * 4) / 4));
 // to set the salary in quarters. Every pilot needs one: the survey drops outliers, so a guess does no harm.
 export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRow[]; seasonId: string; revision: number; label: string }) {
   const [values, setValues] = useState(() => new Map(rows.map((r) => [r.id, r.start])));
+  // The page refreshes underneath an open survey: when someone signs up or withdraws, and after a save. What
+  // the rater has changed stays as they left it. A pilot they haven't touched follows the page, so a save shows
+  // what was saved; a newcomer is added with their start, and one who withdrew is dropped.
+  const [shown, setShown] = useState(rows);
+  if (shown !== rows) {
+    setShown(rows);
+    setValues((current) => {
+      const before = new Map(shown.map((r) => [r.id, r.start]));
+      return new Map(
+        rows.map((r) => {
+          const mine = current.get(r.id);
+          return [r.id, mine === undefined || mine === before.get(r.id) ? r.start : mine];
+        }),
+      );
+    });
+  }
   const set = (id: number, value: string) => setValues((current) => (current.get(id) === value ? current : new Map(current).set(id, value)));
   // The row being dragged along its track
   const dragging = useRef<number | null>(null);
@@ -32,13 +48,17 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
   };
   // The keys a slider answers to: a quarter at a time, a whole point with Page Up and Down, or either end.
   // A pilot without a salary yet starts from their suggestion, else the middle.
-  const fromKey = (r: TunerRow, value: string, e: KeyboardEvent<HTMLSpanElement>) => {
-    const base = value === '' ? (r.suggested ?? 5) : Number(value);
+  const fromKey = (r: TunerRow, e: KeyboardEvent<HTMLSpanElement>) => {
     const by: Record<string, number> = { ArrowRight: 0.25, ArrowUp: 0.25, ArrowLeft: -0.25, ArrowDown: -0.25, PageUp: 1, PageDown: -1 };
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? 10 : e.key in by ? base + (value === '' ? 0 : by[e.key]) : null;
-    if (next === null) return;
+    if (!(e.key in by) && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    set(r.id, String(clamp(next)));
+    // From the latest value, so presses quicker than a render, or a held key, each count
+    setValues((current) => {
+      const value = current.get(r.id) ?? '';
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? 10 : value === '' ? (r.suggested ?? 5) : Number(value) + by[e.key];
+      const text = String(clamp(next));
+      return text === value ? current : new Map(current).set(r.id, text);
+    });
   };
   // Unsaved: changed since the page gave it, or a starting suggestion never submitted. A pilot left blank
   // (no suggestion, nothing chosen) has nothing to save.
@@ -137,7 +157,7 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
                 aria-valuetext={
                   (n !== null ? String(n) : 'No salary yet') + (r.suggested !== undefined ? ', suggested ' + r.suggested : '')
                 }
-                onKeyDown={(e) => fromKey(r, value, e)}
+                onKeyDown={(e) => fromKey(r, e)}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   e.currentTarget.setPointerCapture(e.pointerId);
