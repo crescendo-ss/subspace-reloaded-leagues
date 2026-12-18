@@ -126,9 +126,10 @@ export default async function SalarySurvey(props: LeaguePage) {
             </p>
             <Table
               numericFrom={1}
-              headers={['Pilot', 'Ratings', 'Don’t know', 'Survey', 'Ladder', 'Ladder score', 'Salary', 'Now']}
+              headers={['Pilot', 'Ratings', 'Not sure', 'Survey', 'Ladder', 'Ladder score', 'Salary', 'Now']}
               hints={{
                 Ratings: 'Ratings given, before the top and bottom ' + Math.round(trimShare * 100) + '% are dropped',
+                'Not sure': 'Raters who chose Not sure: not counted either way',
                 Survey: 'Average of the ratings that were kept',
                 Ladder: 'Rating on the 4v4 ladder',
                 'Ladder score': 'The ladder rating on 0–10, across signed-up pilots',

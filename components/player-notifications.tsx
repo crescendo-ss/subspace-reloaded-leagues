@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { markAnnouncementRead } from '@/app/actions';
 import type { PlayerAnnouncement } from '@/src/announcements';
-import { Deadline, LocalTime } from './interactive';
+import { useTimeLeft } from './interactive';
 import { Icon } from './symbols';
 
 export function PlayerNotifications({ initial }: { initial: PlayerAnnouncement[] }) {
@@ -84,16 +84,18 @@ export function PlayerNotifications({ initial }: { initial: PlayerAnnouncement[]
           <ul>
             {notices.map((notice) => (
               <li key={notice.id}>
-                <p className="notification-context">{notice.league} · {notice.season}</p>
-                <h3>{notice.title}</h3>
-                <p>{notice.detail}</p>
-                {notice.deadline && notice.date
-                  ? <Deadline iso={notice.date} expired={notice.deadline === 'request' ? 'Request expired' : 'Scheduled time passed'} />
-                  : <p className="notification-context"><LocalTime iso={notice.createdAt} /></p>}
-                <div className="notification-actions">
-                  <Link className="button" href={notice.path} onNavigate={(event) => { event.preventDefault(); void mark(notice, true); }}>View</Link>
-                  <button type="button" className="quiet" disabled={pending !== null} onClick={() => void mark(notice)}>Dismiss</button>
-                </div>
+                {/* The whole notification opens what it is about; the cross beside it dismisses it */}
+                <Link className="notification-link" href={notice.path} onNavigate={(event) => { event.preventDefault(); void mark(notice, true); }}>
+                  <h3>{notice.title}</h3>
+                  <p>{notice.detail}</p>
+                  <p className="notification-context">
+                    {notice.league} · {notice.season} · <NoticeTime notice={notice} />
+                  </p>
+                </Link>
+                <button type="button" className="quiet notification-dismiss" aria-label={'Dismiss ' + notice.title} title="Dismiss"
+                  disabled={pending !== null} onClick={() => void mark(notice)}>
+                  <Icon name="close" />
+                </button>
               </li>
             ))}
           </ul>
@@ -101,4 +103,31 @@ export function PlayerNotifications({ initial }: { initial: PlayerAnnouncement[]
       </section>
     </div>
   );
+}
+
+// One short time per notification: how long until its deadline, ticking (the exact time in its tooltip),
+// else how long ago it arrived
+function NoticeTime({ notice }: { notice: PlayerAnnouncement }) {
+  const due = notice.deadline && notice.date ? notice.date : null;
+  const left = useTimeLeft(due ?? notice.createdAt);
+  const exact = new Date(due ?? notice.createdAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  if (left === null) return null;
+  if (due) {
+    const span = short(left);
+    const text = notice.deadline === 'request'
+      ? (left <= 0 ? 'Request expired' : 'Expires in ' + span)
+      : (left <= 0 ? 'Draft time passed' : 'Draft in ' + span);
+    return <time className={left > 0 ? 'notification-due' : undefined} dateTime={due} title={exact} role="timer">{text}</time>;
+  }
+  const ago = -left;
+  return <time dateTime={notice.createdAt} title={exact}>{ago < 60 ? 'Just now' : short(ago) + ' ago'}</time>;
+}
+
+// The two largest units: 28d 22h, 3h 12m, 4:05
+function short(seconds: number) {
+  const s = Math.max(0, seconds);
+  const days = Math.floor(s / 86400), hours = Math.floor(s / 3600) % 24, minutes = Math.floor(s / 60) % 60;
+  if (days) return days + 'd ' + hours + 'h';
+  if (hours) return hours + 'h ' + minutes + 'm';
+  return minutes + ':' + String(s % 60).padStart(2, '0');
 }

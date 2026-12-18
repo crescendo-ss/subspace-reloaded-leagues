@@ -294,11 +294,16 @@ export async function pickMatchup(actor: Actor | null, id: string, fields: Recor
     b = Number(fields.b);
   const signed = (pilot: number) => pilot !== actor.id && Object.hasOwn(s.players, pilot);
   need(a !== b && signed(a) && signed(b), 'That pair is no longer in the survey. Reload the page for the next one.', 409);
-  need(fields.pick === 'skip' || [a, b].includes(Number(fields.pick)), 'Choose one of the two pilots, or “Can’t say”.');
+  need(fields.pick === 'skip' || [a, b].includes(Number(fields.pick)), 'Choose one of the two pilots, or “Can’t decide”.');
   const others = Object.keys(s.players).map(Number).filter((pilot) => pilot !== actor.id);
   const picks = (await store.salaryMatchups(s.id, actor.id)).filter((m) => others.includes(m.a) && others.includes(m.b));
   need(canPick(others, picks), 'You have made all ' + maxPicks + ' picks. Tune your ratings below.', 409);
   await store.saveMatchup(s.id, actor.id, a, b, fields.pick === 'skip' ? null : Number(fields.pick));
+}
+// Ana; Ana and Bo; Ana, Bo and 3 more
+function listNames(names: string[]) {
+  if (names.length > 3) return names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more';
+  return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
 }
 export async function rateSalaries(actor: Actor | null, id: string, fields: Record<string, string>) {
   need(actor, 'Sign in to continue.', 401);
@@ -314,6 +319,10 @@ export async function rateSalaries(actor: Actor | null, id: string, fields: Reco
     need(!Number.isNaN(rating), 'Give ' + s.players[pilot] + ' a salary from 0 to 10 in steps of a half.');
     answers.push([pilot, rating]);
   }
+  // Every other signed-up pilot needs a salary, or "don't know", so a newcomer can't be left out
+  const given = new Set(answers.filter(([, r]) => r !== undefined).map(([pilot]) => pilot));
+  const missing = Object.keys(s.players).map(Number).filter((pilot) => pilot !== actor.id && !given.has(pilot));
+  need(!missing.length, 'Give ' + listNames(missing.map((pilot) => s.players[pilot])) + ' a salary before saving.');
   await store.saveSalaryRatings(s.id, actor.id, answers);
   return answers.filter(([, r]) => r !== undefined).length;
 }

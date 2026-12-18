@@ -64,7 +64,7 @@ test('a salary blends survey and ladder, counting only signed-up pilots and neve
 test('the answers export as CSV with names and what the head-to-heads suggested', () => {
   const suggested = new Map([[2, new Map([[1, 8]])]]);
   const csv = ratingsCsv({ 1: 'Ace, Jr', 2: 'Bee' }, [{ rater: 1, pilot: 2, rating: null, updatedAt: 'T' }, { rater: 2, pilot: 1, rating: 7.5, updatedAt: 'T' }], suggested);
-  assert.equal(csv, 'rater_id,rater,pilot_id,pilot,suggested,rating,updated_at\n1,"Ace, Jr",2,Bee,,unsure,T\n2,Bee,1,"Ace, Jr",8,7.5,T\n');
+  assert.equal(csv, 'rater_id,rater,pilot_id,pilot,suggested,rating,updated_at\n1,"Ace, Jr",2,Bee,,not sure,T\n2,Bee,1,"Ace, Jr",8,7.5,T\n');
 });
 
 // One rater making picks: `better` says which of two pilots they prefer, or null for "can't say"
@@ -149,7 +149,7 @@ test('pilots who have started the survey are told about each later sign-up until
   const join = (id, name) => store.edit(s.id, (live) => { live.players[id] = name; (live.signups ??= {})[id] = new Date().toISOString(); });
   await join(4, 'Dee');
   const notices = async (player) => (await store.unreadAnnouncements(player)).map((a) => a.title + ': ' + a.detail.split(' ')[0]);
-  assert.deepEqual(await notices(1), ['New pilot to rate: Dee']);
+  assert.deepEqual(await notices(1), ['Suggest a salary for Dee: Dee']);
   assert.deepEqual(await notices(2), []);
   assert.deepEqual(await notices(4), []);
   // Rating the newcomer, even "don't know", settles it; another sign-up brings another
@@ -157,10 +157,10 @@ test('pilots who have started the survey are told about each later sign-up until
   assert.deepEqual(await notices(1), []);
   await join(5, 'Eve');
   await join(6, 'Fay');
-  assert.deepEqual((await notices(1)).sort(), ['New pilot to rate: Eve', 'New pilot to rate: Fay']);
+  assert.deepEqual((await notices(1)).sort(), ['Suggest a salary for Eve: Eve', 'Suggest a salary for Fay: Fay']);
   // A newcomer who withdraws takes their notice with them, and the draft closes the rest
   await store.edit(s.id, (live) => { delete live.players[6]; });
-  assert.deepEqual(await notices(1), ['New pilot to rate: Eve']);
+  assert.deepEqual(await notices(1), ['Suggest a salary for Eve: Eve']);
   await store.edit(s.id, (live) => { live.draftFinished = true; });
   assert.deepEqual(await notices(1), []);
 });

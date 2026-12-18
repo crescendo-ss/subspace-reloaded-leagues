@@ -81,10 +81,24 @@ export function Matchup({ seasonId, a, b }: { seasonId: string; a: Pilot; b: Pil
         })}
         <span className="faceoff-vs" aria-hidden="true">vs</span>
       </div>
-      <button name="pick" value="skip" disabled={busy} className={'faceoff-skip' + (chosen === 'skip' ? ' chosen' : '')} aria-keyshortcuts="ArrowDown" title="Skip this pair (↓ key)">
-        <Icon name="unsure" /> Can’t say
+      <button name="pick" value="skip" disabled={busy} className={'faceoff-skip' + (chosen === 'skip' ? ' chosen' : '')} aria-keyshortcuts="ArrowDown" title="Skip this pair if you can’t pick between them (↓ key)">
+        Can’t decide <ThinkingFace />
       </button>
       {result.error && <p role="status" className="notice error">{result.message}</p>}
     </form>
+  );
+}
+
+// A thinking face, drawn here so it looks the same everywhere: one brow raised, mouth set aside
+function ThinkingFace() {
+  return (
+    <svg className="thinking-face" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10" className="face" />
+      <path d="M7.4 7.6c1-1 2.4-1.3 3.6-.8" className="feature" />
+      <path d="M13.6 8.2h3.2" className="feature" />
+      <ellipse cx="9.2" cy="10.7" rx="1.1" ry="1.4" className="eye" />
+      <ellipse cx="15.2" cy="10.7" rx="1.1" ry="1.4" className="eye" />
+      <path d="M9.8 16.2l4.8-1" className="feature" />
+    </svg>
   );
 }

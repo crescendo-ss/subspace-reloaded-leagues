@@ -182,8 +182,8 @@ async function syncSurveyNotices(tx: Query, s: Season) {
       const joined = Date.parse(s.signups?.[pilot] ?? '');
       if (pilot === rater || !(joined > since) || rated.has(rater + ':' + pilot)) continue;
       const content = {
-        title: 'New pilot to rate',
-        detail: s.players[pilot] + ' signed up. Place them in a few head-to-heads before the draft.',
+        title: 'Suggest a salary for ' + s.players[pilot],
+        detail: s.players[pilot] + ' signed up. Update your salary survey to include the new player.',
         path: '/salaries',
         ...(draftAt && { date: draftAt, deadline: 'draft' as const }),
       };

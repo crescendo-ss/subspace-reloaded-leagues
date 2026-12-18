@@ -164,12 +164,19 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .notification-head h2 { font-size: 17px; }
 .notification-head button { padding: 0 var(--space-2); }
 .notification-panel ul { padding: 0; list-style: none; }
-.notification-panel li { display: grid; gap: var(--space-1); padding: var(--space-4); border-bottom: 1px solid var(--line); }
+.notification-panel li { position: relative; border-bottom: 1px solid var(--line); }
 .notification-panel li:last-child { border-bottom: 0; }
-.notification-panel li p { margin: 0; }
-.notification-context, .notification-empty { color: var(--ink-soft); font-size: 14px; }
+.notification-link { display: grid; gap: 2px; padding: var(--space-3) calc(var(--space-4) + 28px) var(--space-3) var(--space-4); color: var(--ink); text-decoration: none; transition: background .15s; }
+.notification-link:hover, .notification-link:focus-visible { background: var(--raised); color: var(--ink); }
+.notification-link h3 { font: 600 15px/20px var(--font-display); }
+.notification-link p { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 20px; }
+.notification-link .notification-context { margin-top: 4px; color: var(--ink-dim); font-size: 12px; line-height: 16px; }
+.notification-due { color: var(--signal-bright); font-variant-numeric: tabular-nums; }
+.notification-panel .notification-dismiss { position: absolute; top: var(--space-2); right: var(--space-2); min-height: 28px; min-width: 28px; padding: 0; color: var(--ink-dim); }
+.notification-panel .notification-dismiss:hover { background: none; color: var(--ink); }
+.notification-dismiss .icon { width: 14px; height: 14px; }
+.notification-empty { color: var(--ink-soft); font-size: 14px; }
 .notification-panel > p { margin: var(--space-4); }
-.notification-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .deadline { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); color: var(--ink-soft); font-size: 14px; }
 .deadline [role="timer"] { color: var(--signal-bright); font-weight: 650; font-variant-numeric: tabular-nums; }
 .draft-date, .request-deadline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
@@ -391,10 +398,16 @@ button.account-chip:hover { border-color: var(--line-strong); background: var(--
 .faceoff-side.chosen .faceoff-name { color: var(--signal-bright); }
 .faceoff-side.passed { opacity: .32; transform: scale(.97); }
 .faceoff.decided[data-chosen="skip"] .faceoff-side { opacity: .32; }
-button.faceoff-skip { min-height: 32px; padding: 0 14px; border-color: transparent; color: var(--ink-dim); }
-button.faceoff-skip:hover:not(:disabled) { border-color: var(--line-strong); background: none; color: var(--ink); }
-button.faceoff-skip.chosen { border-color: var(--line-strong); color: var(--ink); }
-button.faceoff-skip .icon { width: 16px; height: 16px; }
+/* A real button, quieter than the two pilots: outlined, with a thinking face */
+button.faceoff-skip { gap: 6px; min-height: 36px; padding: 0 14px 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--deck); color: var(--ink-soft); font-size: 14px; }
+button.faceoff-skip:hover:not(:disabled) { border-color: var(--ink-dim); background: var(--raised); color: var(--ink); }
+button.faceoff-skip.chosen { border-color: var(--ink); background: var(--raised); color: var(--ink); }
+.thinking-face { flex: none; transition: transform .2s; }
+.thinking-face .face { fill: var(--gold); }
+.thinking-face .eye { fill: var(--on-ink); }
+.thinking-face .feature { fill: none; stroke: var(--on-ink); stroke-width: 1.5; stroke-linecap: round; }
+button.faceoff-skip:hover:not(:disabled) .thinking-face { transform: rotate(-12deg); }
+@media (prefers-reduced-motion: reduce) { .thinking-face { transition: none; } }
 .faceoff-note { max-width: none; margin: var(--space-4) auto 0; color: var(--ink-dim); font-size: 14px; text-align: center; }
 @media (max-width: 560px) {
   .faceoff-side button { min-height: 96px; padding: var(--space-4) var(--space-3); }
@@ -403,7 +416,7 @@ button.faceoff-skip .icon { width: 16px; height: 16px; }
 
 /* Tuning: each rating beside its suggestion, on a 0–10 track (ring: suggested, dot: yours) */
 .tuner { flex-basis: 100%; min-width: 0; }
-.tuner-head, .tuner-rows li { display: grid; grid-template-columns: 2rem minmax(6rem, 1fr) minmax(8rem, 1.6fr) 5.5rem 5rem 5.5rem; align-items: center; gap: var(--space-4); }
+.tuner-head, .tuner-rows li { display: grid; grid-template-columns: 2rem minmax(6rem, 1fr) minmax(8rem, 1.6fr) 5.5rem 6rem 5.5rem; align-items: center; gap: var(--space-4); }
 .tuner-head { padding: 0 0 var(--space-2); border-bottom: 1px solid var(--line-strong); color: var(--ink-dim); font: 500 12px/16px var(--font-text); }
 .tuner .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tuner-scale { position: relative; height: 16px; }
@@ -439,6 +452,14 @@ button.faceoff-skip .icon { width: 16px; height: 16px; }
 .tuner-change b.up { color: var(--win); }
 .tuner-change b.down { color: var(--loss); }
 .tuner-pending { color: var(--signal-bright); }
+/* A pilot still to be given a salary: amber, a to-do, apart from the red of a salary cut */
+.tuner-missing { color: var(--gold); }
+.tuner-rows li.missing select { border-color: color-mix(in srgb, var(--gold) 70%, transparent); }
+.tuner-rows li.missing .tuner-name { color: var(--ink); }
+.tuner-flag { display: inline-flex; vertical-align: middle; cursor: help; }
+.tuner-flag .icon { width: 18px; height: 18px; }
+.tuner-flag .icon-fill { fill: var(--gold); stroke: var(--gold); }
+.tuner-flag .icon-mark { stroke: var(--on-ink); stroke-width: 2.2; }
 .tuner-reset small { margin-left: var(--space-1); color: var(--ink-dim); font-size: 12px; }
 .tuner-name { display: inline-flex; align-items: center; gap: 6px; }
 .tuner-name .icon, .faceoff-side > a .icon { flex: none; width: 13px; height: 13px; opacity: .7; }

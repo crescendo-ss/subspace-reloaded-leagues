@@ -102,7 +102,7 @@ export function ratingsCsv(players: Record<number, string>, ratings: (Rating & {
   const cell = (v: string | number) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const name = (id: number) => players[id] ?? 'Withdrawn pilot ' + id;
   const rows = ratings.map((r) =>
-    [r.rater, name(r.rater), r.pilot, name(r.pilot), suggested.get(r.rater)?.get(r.pilot) ?? '', r.rating ?? 'unsure', r.updatedAt].map(cell).join(','),
+    [r.rater, name(r.rater), r.pilot, name(r.pilot), suggested.get(r.rater)?.get(r.pilot) ?? '', r.rating ?? 'not sure', r.updatedAt].map(cell).join(','),
   );
   return ['rater_id,rater,pilot_id,pilot,suggested,rating,updated_at', ...rows].join('\n') + '\n';
 }

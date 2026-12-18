@@ -64,6 +64,8 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
       document.removeEventListener('click', onClick, true);
     };
   }, [edited]);
+  // Pilots still without a salary: saving waits for every one, a new sign-up included
+  const missing = rows.filter((r) => (values.get(r.id) ?? '') === '').length;
   const off = rows.filter((r) => r.suggested !== undefined && values.get(r.id) !== String(r.suggested));
   let rank = 0;
   return (
@@ -85,8 +87,10 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
             </button>
           )}
           {/* Beside the button it is about */}
-          <span className={'tuner-status ' + (edited ? 'tuner-pending' : 'muted')} role="status">
-            {edited ? (edited === 1 ? 'One salary' : edited + ' salaries') + ' not saved yet' : 'All salaries saved'}
+          <span className={'tuner-status ' + (missing ? 'tuner-missing' : edited ? 'tuner-pending' : 'muted')} role="status">
+            {missing
+              ? (missing === 1 ? 'One pilot needs' : missing + ' pilots need') + ' a salary before you can save'
+              : edited ? (edited === 1 ? 'One salary' : edited + ' salaries') + ' not saved yet' : 'All salaries saved'}
           </span>
         </>
       }
@@ -107,7 +111,7 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
           const d = n !== null && r.suggested !== undefined ? n - r.suggested : null;
           if (r.suggested !== undefined) rank++;
           return (
-            <li key={r.id} className={[value !== r.start && 'moved', d && (d > 0 ? 'up' : 'down')].filter(Boolean).join(' ') || undefined}>
+            <li key={r.id} className={[value !== r.start && 'moved', d && (d > 0 ? 'up' : 'down'), value === '' && 'missing'].filter(Boolean).join(' ') || undefined}>
               <span className="tuner-rank">{r.suggested !== undefined ? rank : ''}</span>
               <a className="tuner-name" href={r.profile} target="_blank" rel="noreferrer" title={'View ' + r.name + '’s player profile (opens in a new tab)'}>
                 {r.name} <Icon name="external" />
@@ -136,20 +140,21 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
               <select
                 name={'pilot-' + r.id}
                 value={value}
+                required
                 aria-label={'Salary for ' + r.name + (r.suggested !== undefined ? ', suggested ' + r.suggested : '')}
                 onChange={(e) => set(r.id, e.target.value)}
               >
                 <option value="">–</option>
-                <option value="unsure">Don’t know</option>
+                <option value="unsure">Not sure</option>
                 {steps.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
               <span className="num tuner-change">
                 {value === '' ? (
-                  <span className="muted">Not set</span>
+                  <span className="tuner-missing tuner-flag" role="img" aria-label="Missing" title="Missing"><Icon name="warning" /></span>
                 ) : value === 'unsure' ? (
-                  <span className="muted">Don’t know</span>
+                  <span className="muted">Not counted</span>
                 ) : d === null ? (
                   <span className="muted">Your own</span>
                 ) : d === 0 ? (

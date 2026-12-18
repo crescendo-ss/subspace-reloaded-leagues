@@ -35,6 +35,9 @@ export function CommandForm({
     message: '',
   });
   const form = useRef<HTMLFormElement>(null);
+  // In a footer, a refusal stays until the form is next changed: by then it is about something already fixed
+  const [refusalSeen, setRefusalSeen] = useState(false);
+  useEffect(() => setRefusalSeen(false), [result]);
   // A form that went through starts afresh. One that was refused keeps what was typed, so it can be
   // corrected, and stays marked as being edited.
   useEffect(() => {
@@ -58,6 +61,7 @@ export function CommandForm({
       }}
       onChange={(e) => {
         e.currentTarget.dataset.editing = 'true';
+        if (result.error) setRefusalSeen(true);
       }}
     >
       {Object.entries(fields).map(([name, value]) => (
@@ -79,7 +83,7 @@ export function CommandForm({
         <div className="form-footer">
           <div className="form-footer-text">
             {footer}
-            {result.error && <p role="status" className="notice error">{result.message}</p>}
+            {result.error && !refusalSeen && <p role="status" className="notice error">{result.message}</p>}
           </div>
           <button className={weight === 'default' ? undefined : weight} aria-label={pending ? undefined : ariaLabel} disabled={pending}>
             {pending ? 'Saving…' : label}
@@ -138,7 +142,7 @@ export function LocalTime({ iso, weekday = false, dateOnly = false }: { iso?: st
   return <time dateTime={iso}>{value}</time>;
 }
 
-function useTimeLeft(iso: string) {
+export function useTimeLeft(iso: string) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
