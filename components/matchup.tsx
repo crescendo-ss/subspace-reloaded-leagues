@@ -1,6 +1,7 @@
 'use client';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { submitCommand } from '@/app/actions';
+import { Icon } from './symbols';
 
 type Pilot = { id: number; name: string; profile: string };
 
@@ -71,16 +72,17 @@ export function Matchup({ seasonId, a, b }: { seasonId: string; a: Pilot; b: Pil
             <div key={pilot.id} className={'faceoff-side ' + (i === 0 ? 'left' : 'right') + state}>
               <button name="pick" value={pilot.id} disabled={busy} aria-keyshortcuts={i === 0 ? 'ArrowLeft' : 'ArrowRight'}>
                 <span className="faceoff-name">{pilot.name}</span>
-                <kbd aria-hidden="true">{i === 0 ? '←' : '→'}</kbd>
               </button>
-              <a href={pilot.profile} target="_blank" rel="noreferrer">Reloaded profile</a>
+              <a href={pilot.profile} target="_blank" rel="noreferrer" aria-label={'View ' + pilot.name + '’s player profile (opens in a new tab)'}>
+                View player profile <Icon name="external" />
+              </a>
             </div>
           );
         })}
         <span className="faceoff-vs" aria-hidden="true">vs</span>
       </div>
-      <button name="pick" value="skip" disabled={busy} className={'faceoff-skip' + (chosen === 'skip' ? ' chosen' : '')} aria-keyshortcuts="ArrowDown">
-        Can’t say <kbd aria-hidden="true">↓</kbd>
+      <button name="pick" value="skip" disabled={busy} className={'faceoff-skip' + (chosen === 'skip' ? ' chosen' : '')} aria-keyshortcuts="ArrowDown" title="Skip this pair (↓ key)">
+        <Icon name="unsure" /> Can’t say
       </button>
       {result.error && <p role="status" className="notice error">{result.message}</p>}
     </form>

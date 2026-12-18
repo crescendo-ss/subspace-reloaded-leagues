@@ -87,7 +87,7 @@ export async function submitCommand(
     if (command === 'rateSalaries') {
       const saved = await rateSalaries(actor, seasonId, fields);
       refresh();
-      return { message: 'Saved. You have rated ' + saved + (saved === 1 ? ' pilot.' : ' pilots.') };
+      return { message: 'Saved. You have suggested salaries for ' + saved + (saved === 1 ? ' pilot.' : ' pilots.') };
     }
     if (command === 'pickMatchup') {
       await pickMatchup(actor, seasonId, fields);

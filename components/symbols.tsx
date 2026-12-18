@@ -15,6 +15,8 @@ const paths = {
   draft: <><path d="m4 7 8-4 8 4-8 4zm0 5 8 4 8-4M4 17l8 4 8-4" /></>,
   mock: <><path d="M5 6h3c4 0 4 12 8 12h4m-4-4 4 4-4 4M5 18h3c1.5 0 2.5-2 3.5-4m2-5C14.6 7 15 6 17 6h3m-4-4 4 4-4 4" /></>,
   trophy: <><path d="M7 4h10v5c0 4-2 7-5 7s-5-3-5-7zM7 6H3v2c0 3 2 5 5 5m9-7h4v2c0 3-2 5-5 5m-4 3v4m-4 1h8" /></>,
+  external: <><path d="M14 4h6v6m0-6-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
+  unsure: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.6M12 16.8v.2" /></>,
 };
 export function Icon({ name }: { name: keyof typeof paths }) {
   return <svg className="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;

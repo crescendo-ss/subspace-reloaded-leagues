@@ -16,6 +16,7 @@ export function CommandForm({
   children,
   fields = {},
   weight = 'default',
+  footer,
 }: {
   seasonId?: string;
   revision?: number;
@@ -26,6 +27,9 @@ export function CommandForm({
   fields?: Record<string, string>;
   // 'signup' is the site's one moving button: see button.signup in the stylesheet
   weight?: 'primary' | 'default' | 'quiet' | 'danger' | 'signup';
+  // A bar under a long form: what it says on the left, the button on the right. Its own words stand in for
+  // the confirmation, so only a refusal is shown beside them.
+  footer?: ReactNode;
 }) {
   const [result, action, pending] = useActionState(submitCommand.bind(null, command, seasonId, revision), {
     message: '',
@@ -34,10 +38,11 @@ export function CommandForm({
   // A form that went through starts afresh. One that was refused keeps what was typed, so it can be
   // corrected, and stays marked as being edited.
   useEffect(() => {
-    if (!form.current || result.error || !result.message) return;
+    // A form with a footer holds what it was given as state and starts afresh from the page, not from a reset
+    if (!form.current || result.error || !result.message || footer !== undefined) return;
     form.current.reset();
     delete form.current.dataset.editing;
-  }, [result]);
+  }, [result, footer]);
   return (
     <form
       ref={form}
@@ -59,13 +64,27 @@ export function CommandForm({
         <input type="hidden" key={name} name={name} value={value} />
       ))}
       {children}
-      <button className={weight === 'default' ? undefined : weight} aria-label={pending ? undefined : ariaLabel} disabled={pending}>
-        {pending ? 'Saving…' : label}
-      </button>
-      {result.message && (
-        <p role="status" className={result.error ? 'notice error' : 'notice'}>
-          {result.message}
-        </p>
+      {footer === undefined ? (
+        <>
+          <button className={weight === 'default' ? undefined : weight} aria-label={pending ? undefined : ariaLabel} disabled={pending}>
+            {pending ? 'Saving…' : label}
+          </button>
+          {result.message && (
+            <p role="status" className={result.error ? 'notice error' : 'notice'}>
+              {result.message}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="form-footer">
+          <div className="form-footer-text">
+            {footer}
+            {result.error && <p role="status" className="notice error">{result.message}</p>}
+          </div>
+          <button className={weight === 'default' ? undefined : weight} aria-label={pending ? undefined : ariaLabel} disabled={pending}>
+            {pending ? 'Saving…' : label}
+          </button>
+        </div>
       )}
     </form>
   );

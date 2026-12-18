@@ -14,12 +14,12 @@ export const trimShare = 0.15;
 export const ratingSteps = Array.from({ length: 21 }, (_, i) => i / 2);
 
 // How to rate: shown beside the survey, and the same bands as the league's salary rules
-export const rubric: { range: string; label: string; text: string }[] = [
-  { range: '9–10', label: 'Franchise player', text: 'Among the best in the league. Carries a squad and wins fights other pilots lose.' },
-  { range: '7–9', label: 'Strong starter', text: 'Plays every match for a contender. Reliable in any lineup.' },
-  { range: '5–7', label: 'League average', text: 'A solid regular. Holds their own against most of the field.' },
-  { range: '3–5', label: 'Rotational or developing', text: 'Useful in the right lineup, or improving quickly.' },
-  { range: '0–3', label: 'Beginner', text: 'New to the game or to 4v4, still learning the basics.' },
+export const rubric: { low: number; high: number; label: string; text: string }[] = [
+  { low: 0, high: 3, label: 'Beginner', text: 'New to the game or to 4v4, still learning the basics.' },
+  { low: 3, high: 5, label: 'Rotational or developing', text: 'Useful in the right lineup, or improving quickly.' },
+  { low: 5, high: 7, label: 'League average', text: 'Can be a solid contributor, but comes with a few flaws.' },
+  { low: 7, high: 9, label: 'Strong starter', text: 'Plays every match for a contender. Reliable in any lineup.' },
+  { low: 9, high: 10, label: 'Franchise player', text: 'Among the best in the league. Carries a squad and wins fights other pilots lose.' },
 ];
 
 // Pilots rate until the draft starts, when salaries are settled

@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { noIndex } from '@/app/seo';
 import { loadLeaguePage, type LeaguePage } from '@/app/data';
-import { Command, Disclosure, Panel, SignInPrompt, Table } from '@/components/league';
+import { Command, Panel, SignInPrompt, Table } from '@/components/league';
 import { Matchup, PickMeter } from '@/components/matchup';
 import { RatingTuner, type TunerRow } from '@/components/rating-tuner';
+import { RatingGuide } from '@/components/rating-guide';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
 import { salaryResults, salarySurvey } from '@/src/service';
-import { ladderUrl, reloadedProfile } from '@/src/ladder';
-import { maxPicks, minPicks, rubric, suggestLow, suggestHigh, surveyWeight, trimShare } from '@/src/salary-survey';
+import { reloadedProfile } from '@/src/ladder';
+import { maxPicks, minPicks, surveyWeight, trimShare } from '@/src/salary-survey';
 
 export const metadata = { title: 'Salary survey', ...noIndex };
 
@@ -47,36 +48,13 @@ export default async function SalarySurvey(props: LeaguePage) {
       <SeasonBreadcrumbs season={s} items={[['Draft room', s.base + '/draft'], ['Salary survey', next]]} />
       <header className="page-head">
         <h1>Salary survey</h1>
-        <p>Head-to-heads, then tune your ratings · Operators see your answers</p>
+        <p>Submit your recommendations</p>
       </header>
 
-      <Panel framed title="How it works">
-        <ol className="survey-steps">
-          <li><b>Pick.</b> You’re shown two pilots at a time: pick the one you’d rather have on your squad. Make {minPicks} to {maxPicks} picks. Choose “Can’t say” for a pair you don’t know well enough.</li>
-          <li><b>Check the suggestion.</b> Your picks put the pilots in a rough order and suggest a rating for each, from {suggestLow} for the one you rate lowest to {suggestHigh} for the highest.</li>
-          <li><b>Tune and submit.</b> Change any rating you disagree with, from 0 to 10 in halves, and submit. What you submit is what counts.</li>
-        </ol>
-        <p className="muted">
-          A salary is {Math.round(surveyWeight * 100)}% this survey and {Math.round((1 - surveyWeight) * 100)}% the{' '}
-          <a href={ladderUrl} target="_blank" rel="noreferrer">4v4 ladder</a>. For each pilot the top and bottom {Math.round(trimShare * 100)}% of
-          submitted ratings are dropped before the rest are averaged. The survey isn’t anonymous: only the league’s operators see
-          answers, with the name of the pilot who gave them.
-        </p>
-        <Disclosure title="What the ratings mean">
-          <dl className="survey-rubric">
-            {rubric.map((band) => (
-              <div key={band.range}>
-                <dt><b>{band.range}</b> {band.label}</dt>
-                <dd>{band.text}</dd>
-              </div>
-            ))}
-          </dl>
-        </Disclosure>
-      </Panel>
 
       {!actor ? (
         <SignInPrompt demo={demo} next={next} title="Sign in to take the salary survey">
-          Only pilots signed up for {s.name} can rate.
+          Only pilots signed up for {s.name} can suggest salaries.
         </SignInPrompt>
       ) : !survey.rater ? (
         <p className="notice">Only pilots signed up for {s.name} take the salary survey.</p>
@@ -91,8 +69,8 @@ export default async function SalarySurvey(props: LeaguePage) {
                 <Matchup key={survey.next.join('-')} seasonId={s.id} a={pilot(survey.next[0])} b={pilot(survey.next[1])} />
                 <p className="faceoff-note">
                   {survey.picks < minPicks
-                    ? minPicks - survey.picks + ' more ' + (minPicks - survey.picks === 1 ? 'pick' : 'picks') + ' until your suggested ratings appear.'
-                    : <>Your suggested ratings are ready <a href="#your-ratings">below</a>. More picks sharpen them, up to {maxPicks}.</>}
+                    ? minPicks - survey.picks + ' more ' + (minPicks - survey.picks === 1 ? 'pick' : 'picks') + ' until your suggested salaries appear.'
+                    : <>Your suggested salaries are ready <a href="#your-ratings">below</a>. More head-to-heads refine the quality of the suggestions, up to {maxPicks}.</>}
                 </p>
               </>
             ) : (
@@ -103,20 +81,26 @@ export default async function SalarySurvey(props: LeaguePage) {
           </Panel>
 
           {ready && (
+            <Panel framed title="Salary guidelines">
+              <RatingGuide />
+            </Panel>
+          )}
+
+          {ready && (
             <section id="your-ratings">
             <Panel
               framed
-              title={<>Your ratings<small>{submitted} of {pilots.length} submitted</small></>}
+              title={<>Your salaries<small>{submitted} of {pilots.length} submitted</small></>}
             >
-              <p className="muted">
-                {submitted === 0
-                  ? 'Not submitted yet. Each rating starts at your suggestion: change any you disagree with, then submit. Nothing counts until you do.'
-                  : (unanswered ? unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted rating yet, such as a new sign-up.' : '')}
-              </p>
-              <Command s={s} command="rateSalaries" label={submitted ? 'Save ratings' : 'Submit ratings'} weight="primary">
-                {/* Keyed by what the ratings start at, so after saving it starts afresh from what was saved */}
-                <RatingTuner key={rows.map((r) => r.start).join()} rows={rows} />
-              </Command>
+              {(submitted === 0 || unanswered > 0) && (
+                <p className="muted">
+                  {submitted === 0
+                    ? 'Not submitted yet. Each salary starts at your suggestion: change any you disagree with, then submit. Nothing counts until you do.'
+                    : unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted salary yet, such as a new sign-up.'}
+                </p>
+              )}
+              {/* Keyed by what the ratings start at, so after saving it starts afresh from what was saved */}
+              <RatingTuner key={rows.map((r) => r.start).join()} rows={rows} seasonId={s.id} revision={s.revision} label={submitted ? 'Save salaries' : 'Submit salaries'} />
             </Panel>
             </section>
           )}

@@ -311,7 +311,7 @@ export async function rateSalaries(actor: Actor | null, id: string, fields: Reco
     const pilot = Number(key.match(/^pilot-(\d+)$/)?.[1]);
     if (!pilot || pilot === actor.id || !Object.hasOwn(s.players, pilot)) continue;
     const rating = parseRating(value);
-    need(!Number.isNaN(rating), 'Rate ' + s.players[pilot] + ' from 0 to 10 in steps of a half.');
+    need(!Number.isNaN(rating), 'Give ' + s.players[pilot] + ' a salary from 0 to 10 in steps of a half.');
     answers.push([pilot, rating]);
   }
   await store.saveSalaryRatings(s.id, actor.id, answers);
