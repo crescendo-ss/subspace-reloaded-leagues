@@ -141,6 +141,8 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
                 name={'pilot-' + r.id}
                 value={value}
                 required
+                // The browser's own "Please select an item in the list" says nothing about what is missing
+                ref={(el) => el?.setCustomValidity(value === '' ? 'Give ' + r.name + ' a salary, or choose Not sure.' : '')}
                 aria-label={'Salary for ' + r.name + (r.suggested !== undefined ? ', suggested ' + r.suggested : '')}
                 onChange={(e) => set(r.id, e.target.value)}
               >
