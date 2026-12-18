@@ -356,10 +356,11 @@ export async function rateSalaries(actor: Actor | null, id: string, fields: Reco
     const pilot = Number(key.match(/^pilot-(\d+)$/)?.[1]);
     if (!pilot || pilot === actor.id || !Object.hasOwn(s.players, pilot)) continue;
     const rating = parseRating(value);
-    need(!Number.isNaN(rating), 'Give ' + s.players[pilot] + ' a salary from 0 to 10 in steps of a half.');
+    need(!Number.isNaN(rating) && rating !== null, 'Give ' + s.players[pilot] + ' a salary from 0 to 10 in steps of a quarter.');
     answers.push([pilot, rating]);
   }
-  // Every other signed-up pilot needs a salary, or "don't know", so a newcomer can't be left out
+  // Every other signed-up pilot needs a salary, a newcomer included. There is no opting out: the survey drops
+  // the outliers, so a guess does no harm.
   const given = new Set(answers.filter(([, r]) => r !== undefined).map(([pilot]) => pilot));
   const missing = Object.keys(s.players).map(Number).filter((pilot) => pilot !== actor.id && !given.has(pilot));
   need(!missing.length, 'Give ' + listNames(missing.map((pilot) => s.players[pilot])) + ' a salary before saving.');

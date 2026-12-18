@@ -10,8 +10,8 @@
 
 export const surveyWeight = 0.7;
 export const trimShare = 0.15;
-// A rating is 0 to 10 in steps of a half; the salary a season sets may be finer, in quarters
-export const ratingSteps = Array.from({ length: 21 }, (_, i) => i / 2);
+// A rating is 0 to 10 in steps of a quarter, like a season's salary
+export const ratingSteps = Array.from({ length: 41 }, (_, i) => i / 4);
 
 // How to rate: shown beside the survey, and the same bands as the league's salary rules
 export const rubric: { low: number; high: number; label: string; text: string }[] = [

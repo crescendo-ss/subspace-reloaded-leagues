@@ -40,8 +40,9 @@ export default async function SalarySurvey(props: LeaguePage) {
     return {
       ...pilot(id),
       suggested: hint,
-      start: answer !== undefined ? (answer === null ? 'unsure' : String(answer)) : hint !== undefined ? String(hint) : '',
-      saved: answer !== undefined,
+      // An answer of "not sure" from before every pilot needed a salary starts from the suggestion, to be saved again
+      start: answer !== undefined && answer !== null ? String(answer) : hint !== undefined ? String(hint) : '',
+      saved: answer !== undefined && answer !== null,
     };
   });
   return (
@@ -91,7 +92,7 @@ export default async function SalarySurvey(props: LeaguePage) {
             <section id="your-ratings">
             <Panel
               framed
-              title={<>Your salaries<small>{submitted} of {pilots.length} submitted</small></>}
+              title={<>Your salary estimates<small>{submitted} of {pilots.length} submitted</small></>}
             >
               {(submitted === 0 || unanswered > 0) && (
                 <p className="muted">
@@ -127,10 +128,9 @@ export default async function SalarySurvey(props: LeaguePage) {
             </p>
             <Table
               numericFrom={1}
-              headers={['Pilot', 'Ratings', 'Not sure', 'Survey', 'Ladder', 'Ladder score', 'Salary', 'Now']}
+              headers={['Pilot', 'Ratings', 'Survey', 'Ladder', 'Ladder score', 'Salary', 'Now']}
               hints={{
                 Ratings: 'Ratings given, before the top and bottom ' + Math.round(trimShare * 100) + '% are dropped',
-                'Not sure': 'Raters who chose Not sure: not counted either way',
                 Survey: 'Average of the ratings that were kept',
                 Ladder: 'Rating on the 4v4 ladder',
                 'Ladder score': 'The ladder rating on 0–10, across signed-up pilots',
@@ -139,7 +139,6 @@ export default async function SalarySurvey(props: LeaguePage) {
               rows={results.rows.map((r) => [
                 <a key={r.id} href={reloadedProfile(r.name)} target="_blank" rel="noreferrer" className="plain-link">{r.name}</a>,
                 r.ratings + (r.dropped ? ' (' + r.dropped + ' dropped)' : ''),
-                r.unsure,
                 half(r.survey, 2),
                 r.ladder === null ? '–' : r.ladder,
                 half(r.ladderScore),

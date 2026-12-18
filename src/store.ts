@@ -17,7 +17,7 @@ import { surveyOpen } from './salary-survey.ts';
 export const reservedLeagueSlugs = ['account', 'api', 'auth', 'leagues', 'seasons', 'webhooks', 'images', 'fonts', 'new'];
 export const reservedSeasonSlugs = ['new', 'seasons', 'manage', 'champions', 'pilots'];
 // Raised when the tables or the store's own functions change, so a development server reopens its connection
-export const storeVersion = 10;
+export const storeVersion = 11;
 
 // Postgres returns 64-bit integers as text. Profile IDs and millisecond times are well within a JS number.
 pg.types.setTypeParser(20, Number);
@@ -49,7 +49,7 @@ const salaryRatingTable = `
     season_id TEXT NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
     rater BIGINT NOT NULL,
     pilot BIGINT NOT NULL,
-    rating NUMERIC(3,1),
+    rating NUMERIC(4,2),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY(season_id, rater, pilot)
   );
@@ -125,6 +125,8 @@ export const migrations: string[] = [
   announcementTable,
   // 3. The salary survey
   salaryRatingTable,
+  // 4. Survey salaries in quarters, such as 7.25
+  'ALTER TABLE salary_ratings ALTER COLUMN rating TYPE NUMERIC(4,2)',
 ];
 
 function attempts(s: Season) {

@@ -13,6 +13,7 @@ test('salaries are whole or half numbers, and ratings are 0 to 10 in halves', ()
   assert.equal(parseRating(''), undefined);
   assert.equal(parseRating('unsure'), null);
   assert.equal(parseRating('7.5'), 7.5);
+  assert.equal(parseRating('7.25'), 7.25);
   assert.ok(Number.isNaN(parseRating('7.3')));
   assert.ok(Number.isNaN(parseRating('11')));
 });
@@ -123,11 +124,14 @@ test('survey answers are saved, changed, taken back and kept per rater', async (
   const s = season({ name: 'Survey' });
   await store.insert(s);
   await store.saveSalaryRatings(s.id, 1, [[2, 7.5], [3, null], [4, 3]]);
+  // A quarter is kept exactly
+  await store.saveSalaryRatings(s.id, 3, [[1, 6.75]]);
+  assert.deepEqual((await store.salaryRatings(s.id, 3)).map((r) => r.rating), [6.75]);
   await store.saveSalaryRatings(s.id, 2, [[1, 9]]);
   await store.saveSalaryRatings(s.id, 1, [[2, 8], [4, undefined]]);
   const mine = await store.salaryRatings(s.id, 1);
   assert.deepEqual(mine.map(({ pilot, rating }) => [pilot, rating]), [[2, 8], [3, null]]);
-  assert.equal((await store.salaryRatings(s.id)).length, 3);
+  assert.equal((await store.salaryRatings(s.id)).length, 4);
   // Head-to-heads: one pick per pair, whichever way round it is shown
   assert.equal(await store.saveMatchup(s.id, 1, 3, 2, 3), true);
   assert.equal(await store.saveMatchup(s.id, 1, 2, 3, 2), false);

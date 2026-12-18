@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { CommandForm } from './interactive';
 import { Icon } from './symbols';
 
@@ -9,17 +9,18 @@ export type TunerRow = {
   profile: string;
   // What the rater's head-to-heads suggest, if they have one for this pilot
   suggested?: number;
-  // What the select starts at: their saved answer, else the suggestion, else nothing ('' or 'unsure' or a number)
+  // What the slider starts at: their saved answer, else the suggestion, else nothing ('' or a number)
   start: string;
   saved: boolean;
 };
 
-const steps = Array.from({ length: 21 }, (_, i) => i / 2);
 const at = (n: number) => (n * 10) + '%';
+const clamp = (n: number) => Math.min(10, Math.max(0, Math.round(n * 4) / 4));
 
 // Each pilot's rating beside its suggestion. A track from 0 to 10 marks the suggestion with a ring and the
 // rating with a dot, joined by a line: green when the rater has raised a pilot above the suggestion, red when
-// they have lowered them. Clicking or dragging along the track sets the rating, in halves, as the select does.
+// they have lowered them. The track is the control: click or drag along it, or focus it and use the arrow keys,
+// to set the salary in quarters. Every pilot needs one: the survey drops outliers, so a guess does no harm.
 export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRow[]; seasonId: string; revision: number; label: string }) {
   const [values, setValues] = useState(() => new Map(rows.map((r) => [r.id, r.start])));
   const set = (id: number, value: string) => setValues((current) => (current.get(id) === value ? current : new Map(current).set(id, value)));
@@ -27,8 +28,17 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
   const dragging = useRef<number | null>(null);
   const fromPointer = (id: number, e: PointerEvent<HTMLSpanElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const n = Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * 20) / 2;
-    set(id, String(n));
+    set(id, String(clamp(((e.clientX - box.left) / box.width) * 10)));
+  };
+  // The keys a slider answers to: a quarter at a time, a whole point with Page Up and Down, or either end.
+  // A pilot without a salary yet starts from their suggestion, else the middle.
+  const fromKey = (r: TunerRow, value: string, e: KeyboardEvent<HTMLSpanElement>) => {
+    const base = value === '' ? (r.suggested ?? 5) : Number(value);
+    const by: Record<string, number> = { ArrowRight: 0.25, ArrowUp: 0.25, ArrowLeft: -0.25, ArrowDown: -0.25, PageUp: 1, PageDown: -1 };
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? 10 : e.key in by ? base + (value === '' ? 0 : by[e.key]) : null;
+    if (next === null) return;
+    e.preventDefault();
+    set(r.id, String(clamp(next)));
   };
   // Unsaved: changed since the page gave it, or a starting suggestion never submitted. A pilot left blank
   // (no suggestion, nothing chosen) has nothing to save.
@@ -100,14 +110,14 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
         <span />
         <span>Pilot</span>
         <span className="tuner-scale"><i>0</i><i>4</i><i>10</i></span>
-        <span className="num">Suggested</span>
-        <span>Your salary</span>
-        <span className="num">Adjustment</span>
+        <span className="tuner-col">Suggested</span>
+        <span className="tuner-col">Your estimate</span>
+        <span className="tuner-col">Adjustment</span>
       </div>
       <ol className="tuner-rows">
         {rows.map((r) => {
           const value = values.get(r.id) ?? '';
-          const n = value === '' || value === 'unsure' ? null : Number(value);
+          const n = value === '' ? null : Number(value);
           const d = n !== null && r.suggested !== undefined ? n - r.suggested : null;
           if (r.suggested !== undefined) rank++;
           return (
@@ -116,10 +126,18 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
               <a className="tuner-name" href={r.profile} target="_blank" rel="noreferrer" title={'View ' + r.name + '’s player profile (opens in a new tab)'}>
                 {r.name} <Icon name="external" />
               </a>
-              {/* The select is the control for keyboards and screen readers; the track is a quicker one for a pointer */}
               <span
                 className="tuner-track"
-                aria-hidden="true"
+                role="slider"
+                tabIndex={0}
+                aria-label={'Your salary estimate for ' + r.name}
+                aria-valuemin={0}
+                aria-valuemax={10}
+                aria-valuenow={n ?? undefined}
+                aria-valuetext={
+                  (n !== null ? String(n) : 'No salary yet') + (r.suggested !== undefined ? ', suggested ' + r.suggested : '')
+                }
+                onKeyDown={(e) => fromKey(r, value, e)}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -136,27 +154,14 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
                 {r.suggested !== undefined && <i className="tuner-hint" style={{ left: at(r.suggested) }} />}
                 {n !== null && <i className="tuner-dot" style={{ left: at(n) }} />}
               </span>
-              <span className="num tuner-suggested">{r.suggested ?? '–'}</span>
-              <select
-                name={'pilot-' + r.id}
-                value={value}
-                required
-                // The browser's own "Please select an item in the list" says nothing about what is missing
-                ref={(el) => el?.setCustomValidity(value === '' ? 'Give ' + r.name + ' a salary, or choose Not sure.' : '')}
-                aria-label={'Salary for ' + r.name + (r.suggested !== undefined ? ', suggested ' + r.suggested : '')}
-                onChange={(e) => set(r.id, e.target.value)}
-              >
-                <option value="">–</option>
-                <option value="unsure">Not sure</option>
-                {steps.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <span className="num tuner-change">
+              <span className="tuner-col tuner-suggested">{r.suggested ?? '–'}</span>
+              <span className="tuner-col tuner-pick">
+                <input type="hidden" name={'pilot-' + r.id} value={value} />
+                <output className={'tuner-value' + (n === null ? ' empty' : '')}>{n ?? '–'}</output>
+              </span>
+              <span className="tuner-col tuner-change">
                 {value === '' ? (
                   <span className="tuner-missing tuner-flag" role="img" aria-label="Missing" title="Missing"><Icon name="warning" /></span>
-                ) : value === 'unsure' ? (
-                  <span className="muted">Not counted</span>
                 ) : d === null ? (
                   <span className="muted">Your own</span>
                 ) : d === 0 ? (
