@@ -373,6 +373,7 @@ export function DraftBoard({
   finished,
   summary = true,
   links,
+  provisional,
 }: {
   pool: DraftPool;
   // For a live season's results, the server exposes the order that was used.
@@ -380,6 +381,9 @@ export function DraftBoard({
   draftRoundOrders?: string[][];
   // The squad the viewer captains
   captain?: string;
+  // Salaries not locked in yet: each pilot's provisional salary and the season it comes from, if earlier.
+  // Given, the pool marks every salary as not final.
+  provisional?: Record<number, { salary: number; from: string | null }> | null;
   // The viewer runs the league, and may act for any squad
   operator?: boolean;
   // The server's time when the page was made, so the clock does not depend on the viewer's own
@@ -418,9 +422,11 @@ export function DraftBoard({
   if (operator && live && captain) extra.squad = captain;
   if (d && !lot) extra.turn = String(d.pick);
   const actionProps = { live, onMove, extra };
+  // Until salaries are final, the pool sorts by the provisional ones
+  const salaryOf = (id: number) => (provisional ? provisional[id]?.salary : pool.salaries[id]);
   const poolIds = available(pool).sort(
     (a, b) =>
-      (sort === 'salary' && rated(pool) ? (pool.salaries[b] ?? -1) - (pool.salaries[a] ?? -1) : 0) ||
+      (sort === 'salary' && rated(pool) ? (salaryOf(b) ?? -1) - (salaryOf(a) ?? -1) : 0) ||
       pool.players[a].localeCompare(pool.players[b]),
   );
   // A choice only stands for the turn it was made on
@@ -541,11 +547,13 @@ export function DraftBoard({
                 <span className="pilot-name" title={pool.players[id]}>
                   {pool.players[id]}
                 </span>
-                {rated(pool) && (
+                {rated(pool) && (provisional ? (
+                  <ProvisionalSalary name={pool.players[id]} value={provisional[id]} />
+                ) : (
                   <span className="pilot-salary" aria-label={'Salary ' + (pool.salaries[id] ?? 'unrated')}>
                     {pool.salaries[id] ?? '–'}
                   </span>
-                )}
+                ))}
                 {onBlock && <span className="pilot-note">On the block</span>}
                 {reason && (
                   <span className="pilot-note" title={reason.message}>
@@ -739,5 +747,18 @@ function DraftClock({ since, seconds, now, live, call, action }: { since: number
       <b>{Math.floor(shown / 60)}:{String(shown % 60).padStart(2, '0')}</b>
       <span>{shown > 0 ? 'to ' + action : 'Time is up'}</span>
     </p>
+  );
+}
+
+// A salary that isn't final: the provisional figure, dimmed and marked, or a question mark when there is none.
+// Its tooltip says where the figure comes from.
+function ProvisionalSalary({ name, value }: { name: string; value?: { salary: number; from: string | null } }) {
+  const said = value
+    ? (value.from ? value.from + ' salary' : 'Set so far') + ', not final'
+    : 'No salary yet';
+  return (
+    <span className={'pilot-salary provisional' + (value ? '' : ' unknown')} title={said} aria-label={name + ': ' + (value ? 'salary ' + value.salary + ', ' : '') + said.toLowerCase()}>
+      {value ? value.salary : '?'}
+    </span>
   );
 }

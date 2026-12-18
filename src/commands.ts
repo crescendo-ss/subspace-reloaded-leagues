@@ -10,7 +10,7 @@ export const seasonCommands = [
   'saveRule', 'removeRule',
   // Squads and how they are formed
   'addSquad', 'renameSquad', 'removeSquad', 'reassignCaptain', 'assign', 'form', 'setFormation', 'clearSquads', 'setSquads',
-  'drawOrder', 'moveSquad', 'salary', 'salaries', 'importRosters', 'importSeason', 'importStats',
+  'drawOrder', 'moveSquad', 'salary', 'salaries', 'lockSalaries', 'importRosters', 'importSeason', 'importStats',
   // The draft
   'setDraftDate', 'draft', 'endDraft', 'undoPick', 'reopenDraft', 'clockOut', 'pick', 'nominate', 'bid', 'passBid', 'skipTurn',
   // Rosters once squads exist

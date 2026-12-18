@@ -59,6 +59,7 @@ test('snake draft, roster ownership, consent and operator review', () => {
   const players = [21, 22, 23, 24];
   for (const id of players) apply(s, { id, name: 'Pilot ' + id }, 'enlist');
   for (const id of players) apply(s, op, 'salary', { player: id, salary: 8 });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   assert.throws(() => apply(s, b, 'pick', { player: 21 }), /Wait/);
   for (const [i, actor] of [a, b, b, a].entries()) apply(s, actor, 'pick', { player: players[i] });

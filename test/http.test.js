@@ -433,6 +433,8 @@ test('live HTTP workflow from OAuth consent to signed result, standings and oper
       await ok(op, 'addSquad', { name: 'North', player: 10 });
       await ok(op, 'addSquad', { name: 'South', player: 20 });
       for (const id of [1, 30]) await ok(op, 'salary', { player: id, salary: 12 });
+      for (const id of [10, 20]) await ok(op, 'salary', { player: id, salary: 0 });
+      await ok(op, 'lockSalaries', { final: 'yes' });
       const draftAt = new Date(Date.now() + 86_400_000).toISOString();
       await ok(op, 'setDraftDate', { opensAt: draftAt });
       const scheduledHome = await (await get('/auction-league')).text();

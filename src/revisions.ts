@@ -99,6 +99,7 @@ function dependencies(s: Season, actor: Actor, command: string, p: Record<string
       return [roster(own?.id), pilot(p.player)];
     case 'salary':
     case 'salaries':
+    case 'lockSalaries':
     case 'importRosters':
       return ['draft', 'formation', 'schedule'];
     case 'importSeason':

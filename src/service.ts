@@ -18,7 +18,7 @@ import { canPick, surveyOpen, maxPicks, nextMatchup, parseRating, ratingsCsv, sa
 // What is listed is published whole: a draft, a trade, a result and a ruling have no private parts.
 const seasonFields = [
   'id', 'league', 'slug', 'revision', 'name', 'closed', 'gameType', 'format', 'bestOf', 'minPerTeam', 'playoffSpots',
-  'reviewTrades', 'enlistedOpen', 'players', 'signups', 'volunteers', 'salaries', 'rules', 'formation', 'draft',
+  'reviewTrades', 'enlistedOpen', 'players', 'signups', 'volunteers', 'salaries', 'salariesFinal', 'rules', 'formation', 'draft',
   'draftAt', 'draftFinished', 'picks', 'trades', 'bracket', 'champion', 'matcherino',
 ] as const satisfies readonly (keyof StoredSeason)[];
 const squadFields = ['id', 'name', 'roster', 'captain'] as const satisfies readonly (keyof Squad)[];
@@ -264,6 +264,33 @@ export async function finishSignUp(sessionKey: string, intent: string | undefine
 
 // The salary survey. Only pilots signed up for the season rate, never themselves, and only until the draft
 // starts, when salaries are settled. Each pilot sees their own answers; the operators see everyone's.
+// Until the salaries are locked in, what the draft room shows for each pilot: the salary an operator has set
+// so far, else their salary from the league's most recent earlier season that had one. A pilot with neither
+// is left out. Empty once the salaries are final or the draft has started.
+export type ProvisionalSalary = { salary: number; from: string | null };
+export async function provisionalSalaries(s: { id: string; league?: string; players: Record<number, string>; salaries: Record<number, number> } & Parameters<typeof surveyOpen>[0]) {
+  const out: Record<number, ProvisionalSalary> = {};
+  if (!surveyOpen(s)) return null;
+  const ids = Object.keys(s.players).map(Number);
+  for (const id of ids) if (Number.isFinite(s.salaries[id])) out[id] = { salary: s.salaries[id], from: null };
+  if (!s.league) return out;
+  const store = await database();
+  const seasons = await store.listSeasonNames(s.league);
+  const at = seasons.findIndex((e) => e.id === s.id);
+  if (at < 0) return out;
+  // Newest first: the seasons before this one, nearest first
+  for (const entry of seasons.slice(at + 1)) {
+    const missing = ids.filter((id) => !out[id]);
+    if (!missing.length) break;
+    const earlier = await store.read(entry.id);
+    for (const id of missing)
+      if (Number.isFinite(earlier.salaries?.[id])) out[id] = { salary: earlier.salaries[id], from: entry.name };
+  }
+  return out;
+}
+// Why the survey is closed: the operators locked in the salaries, or the draft has started
+export const surveyClosed = (s: { salariesFinal?: boolean }) =>
+  s.salariesFinal ? 'Salaries are locked in, so the salary survey is closed.' : 'The salary survey closed when the draft started.';
 export async function salarySurvey(actor: Actor | null, id: string) {
   const store = await database();
   const s = await store.read(id);
@@ -284,12 +311,24 @@ export async function salarySurvey(actor: Actor | null, id: string) {
     suggested: suggestions(picks),
   };
 }
+// How far a signed-up pilot has got with the survey, for the prompts that lead to it: null when they can't take it
+export async function surveyProgress(actor: Actor | null, id: string) {
+  const store = await database();
+  const s = await store.read(id);
+  if (!actor || !Object.hasOwn(s.players, actor.id) || !surveyOpen(s)) return null;
+  const [answers, all] = await Promise.all([store.salaryRatings(s.id, actor.id), store.salaryMatchups(s.id, actor.id)]);
+  const others = Object.keys(s.players).map(Number).filter((pilot) => pilot !== actor.id);
+  const picks = all.filter((m) => others.includes(m.a) && others.includes(m.b)).length;
+  const submitted = answers.filter((a) => others.includes(a.pilot)).length;
+  const stage: 'new' | 'started' | 'done' = submitted >= others.length ? 'done' : picks || submitted ? 'started' : 'new';
+  return { stage, picks, submitted, pilots: others.length };
+}
 export async function pickMatchup(actor: Actor | null, id: string, fields: Record<string, string>) {
   need(actor, 'Sign in to continue.', 401);
   const store = await database();
   const s = await store.read(id);
   need(Object.hasOwn(s.players, actor.id), 'Only pilots signed up for this season take the salary survey.', 403);
-  need(surveyOpen(s), 'The salary survey closed when the draft started.', 409);
+  need(surveyOpen(s), surveyClosed(s), 409);
   const a = Number(fields.a),
     b = Number(fields.b);
   const signed = (pilot: number) => pilot !== actor.id && Object.hasOwn(s.players, pilot);
@@ -310,7 +349,7 @@ export async function rateSalaries(actor: Actor | null, id: string, fields: Reco
   const store = await database();
   const s = await store.read(id);
   need(Object.hasOwn(s.players, actor.id), 'Only pilots signed up for this season take the salary survey.', 403);
-  need(surveyOpen(s), 'The salary survey closed when the draft started.', 409);
+  need(surveyOpen(s), surveyClosed(s), 409);
   const answers: [number, number | null | undefined][] = [];
   for (const [key, value] of Object.entries(fields)) {
     const pilot = Number(key.match(/^pilot-(\d+)$/)?.[1]);

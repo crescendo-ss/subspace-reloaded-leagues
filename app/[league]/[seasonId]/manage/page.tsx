@@ -8,6 +8,7 @@ import { methodOf, methods as formationMethods } from '@/src/formation';
 import { rated } from '@/src/draft';
 import { tournamentUrl } from '@/src/matcherino';
 import { squadsText } from '@/src/squad-builder';
+import { SalaryLock } from '@/components/salary-lock';
 export const metadata = { title: 'Season management', ...noIndex };
 export default async function LeagueDesk(props: LeaguePage) {
   const { season: s, actor, methods, demo } = await loadLeaguePage(props, 'manage'),
@@ -268,8 +269,8 @@ export default async function LeagueDesk(props: LeaguePage) {
           <Panel framed title={<>Signed-up pilots<small>{enlisted.length}</small></>}>
             {!enlisted.length ? (
               <p className="muted">No one has signed up yet.</p>
-            ) : salaries && !s.draft && !s.draftFinished ? (
-              // Until the draft starts every salary can be set here, in one step
+            ) : salaries && !s.draft && !s.draftFinished && !s.salariesFinal ? (
+              // Until the draft starts, or the salaries are locked in, every salary can be set here in one step
               <Command s={s} command="salaries" label="Save salaries">
                 <ul className="pilot-grid editable">
                   {enlisted.map((id) => {
@@ -277,7 +278,7 @@ export default async function LeagueDesk(props: LeaguePage) {
                     return (
                       <li key={id}>
                         <span><Link href={'/' + s.leagueSlug + '/pilots/' + id}>{s.players[id]}</Link><small>{t ? t.name + (t.captain === id ? ' · captain' : '') : 'Not on a squad' + (willing.has(id) ? ' · willing to captain' : '')}</small></span>
-                        <input name={'pilot-' + id} type="number" min={0} step={0.5} defaultValue={Number.isFinite(s.salaries[id]) ? s.salaries[id] : undefined} placeholder="–" aria-label={'Salary for ' + s.players[id]} />
+                        <input name={'pilot-' + id} type="number" min={0} step={0.25} defaultValue={Number.isFinite(s.salaries[id]) ? s.salaries[id] : undefined} placeholder="–" aria-label={'Salary for ' + s.players[id]} />
                       </li>
                     );
                   })}
@@ -296,6 +297,7 @@ export default async function LeagueDesk(props: LeaguePage) {
                 })}
               </ul>
             )}
+            {salaries && <SalaryLock s={s} />}
             {!s.draft && free.length > 0 && s.squads.length > 0 && (
               <Setting name="Place a pilot on a squad" note="For a pilot placed by hand rather than drafted.">
                 <Command s={s} command="assign" label="Assign pilot">

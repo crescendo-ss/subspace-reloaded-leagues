@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPick, fitStrengths, ladderScores, maxPicks, minPicks, nextMatchup, parseRating, ratingsCsv, roundHalf, salaries, suggestions, trimmedMean, validSalary } from '../src/salary-survey.ts';
-import { season } from '../src/league.ts';
+import { canPick, fitStrengths, ladderScores, maxPicks, minPicks, nextMatchup, parseRating, ratingsCsv, roundHalf, salaries, suggestions, surveyOpen, trimmedMean, validSalary } from '../src/salary-survey.ts';
+import { apply, season } from '../src/league.ts';
 import { testStore } from './support/db.js';
 
 test('salaries are whole or half numbers, and ratings are 0 to 10 in halves', () => {
-  for (const n of [0, 0.5, 1.5, 2, 3.5, 8, 10, 12]) assert.ok(validSalary(n), n + ' is a salary');
-  for (const n of [-0.5, 0.25, 1.3, NaN, Infinity]) assert.ok(!validSalary(n), n + ' is not a salary');
+  for (const n of [0, 0.25, 0.5, 1.5, 2, 3.5, 7.25, 8, 8.75, 10, 12]) assert.ok(validSalary(n), n + ' is a salary');
+  for (const n of [-0.5, -0.25, 0.1, 1.3, 2.125, NaN, Infinity]) assert.ok(!validSalary(n), n + ' is not a salary');
   assert.equal(roundHalf(6.24), 6);
   assert.equal(roundHalf(6.25), 6.5);
   assert.equal(roundHalf(6.74), 6.5);
@@ -138,7 +138,7 @@ test('survey answers are saved, changed, taken back and kept per rater', async (
   );
 });
 
-test('pilots who have started the survey are told about each later sign-up until they rate them', async (t) => {
+test('pilots are invited to the survey, and those who have started are told about each later sign-up until they rate them', async (t) => {
   const store = await testStore(t);
   const s = season({ name: 'Notices' });
   s.players = { 1: 'Ace', 2: 'Bee', 3: 'Cee' };
@@ -150,8 +150,15 @@ test('pilots who have started the survey are told about each later sign-up until
   await join(4, 'Dee');
   const notices = async (player) => (await store.unreadAnnouncements(player)).map((a) => a.title + ': ' + a.detail.split(' ')[0]);
   assert.deepEqual(await notices(1), ['Suggest a salary for Dee: Dee']);
+  // Pilots who have not started, the newcomer included, are invited to take the survey instead
+  const invite = 'Suggest salaries for Notices: Pick';
+  assert.deepEqual(await notices(2), [invite]);
+  assert.deepEqual(await notices(4), [invite]);
+  // A first pick, or a first submitted salary, ends the invitation
+  await store.saveMatchup(s.id, 2, 1, 3, 1);
   assert.deepEqual(await notices(2), []);
-  assert.deepEqual(await notices(4), []);
+  await store.saveSalaryRatings(s.id, 4, [[1, 7]]);
+  assert.deepEqual((await notices(4)).filter((n) => n === invite), []);
   // Rating the newcomer, even "don't know", settles it; another sign-up brings another
   await store.saveSalaryRatings(s.id, 1, [[4, null]]);
   assert.deepEqual(await notices(1), []);
@@ -161,6 +168,29 @@ test('pilots who have started the survey are told about each later sign-up until
   // A newcomer who withdraws takes their notice with them, and the draft closes the rest
   await store.edit(s.id, (live) => { delete live.players[6]; });
   assert.deepEqual(await notices(1), ['Suggest a salary for Eve: Eve']);
+  assert.deepEqual(await notices(5), [invite]);
   await store.edit(s.id, (live) => { live.draftFinished = true; });
   assert.deepEqual(await notices(1), []);
+  assert.deepEqual(await notices(5), []);
+});
+
+test('operators lock salaries in once every pilot has one, which closes the survey until they unlock them', async () => {
+  const op = { id: 99, name: 'Operator', operator: true };
+  const s = season({ name: 'Locks' });
+  s.players = { 1: 'Ace', 2: 'Bee' };
+  assert.equal(surveyOpen(s), true);
+  apply(s, op, 'salaries', { 'pilot-1': '7' });
+  assert.throws(() => apply(s, op, 'lockSalaries', { final: 'yes' }), /Still without one: Bee/);
+  apply(s, op, 'salaries', { 'pilot-2': '5.5' });
+  apply(s, op, 'lockSalaries', { final: 'yes' });
+  assert.equal(s.salariesFinal, true);
+  assert.equal(surveyOpen(s), false);
+  assert.throws(() => apply(s, op, 'salary', { player: 1, salary: 8 }), /locked in/);
+  assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '8' }), /locked in/);
+  assert.throws(() => apply(s, { id: 1, name: 'Ace', operator: false }, 'lockSalaries', { final: 'no' }));
+  apply(s, op, 'lockSalaries', { final: 'no' });
+  assert.equal(s.salariesFinal, undefined);
+  assert.equal(surveyOpen(s), true);
+  apply(s, op, 'salaries', { 'pilot-1': '8' });
+  assert.equal(s.salaries[1], 8);
 });

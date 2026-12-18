@@ -1,6 +1,6 @@
 import { activeProposal, canReschedule, isActive, isPending, quickCheckInMinutes, quickRequestMinutes, retryable } from './attempts.ts';
 import { lockedDuringDraft } from './commands.ts';
-import { clockOut, endDraft as closeDraft, move, resumeDraft, startDraft, undoPick } from './draft.ts';
+import { clockOut, endDraft as closeDraft, move, rated, resumeDraft, startDraft, undoPick } from './draft.ts';
 import { importRosters } from './import-rosters.ts';
 import { validSalary } from './salary-survey.ts';
 import { importSeason } from './import-season.ts';
@@ -435,8 +435,9 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
           Object.hasOwn(s.players, id) &&
           String(p.salary ?? '').trim() &&
           validSalary(salary),
-        'Choose a signed-up pilot and a salary of 0 or more, in steps of a half, before the draft.',
+        'Choose a signed-up pilot and a salary of 0 or more, in steps of a quarter, before the draft.',
       );
+      need(!s.salariesFinal, 'Salaries are locked in. Unlock them to make changes.');
       s.salaries[id] = salary;
       return;
     }
@@ -445,16 +446,30 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
     case 'salaries': {
       operator();
       need(!s.draft && !s.draftFinished, 'Salaries can be changed until the draft starts.');
+      need(!s.salariesFinal, 'Salaries are locked in. Unlock them to make changes.');
       const changes: [number, number][] = [];
       for (const [key, value] of Object.entries(p as Record<string, string>)) {
         const id = Number(key.match(/^pilot-(\d+)$/)?.[1]);
         if (!id || String(value ?? '').trim() === '') continue;
         const salary = Number(value);
         need(Object.hasOwn(s.players, id), 'Pilot ' + id + ' has not signed up.');
-        need(validSalary(salary), s.players[id] + ' needs a salary of 0 or more, in steps of a half.');
+        need(validSalary(salary), s.players[id] + ' needs a salary of 0 or more, in steps of a quarter.');
         changes.push([id, salary]);
       }
       for (const [id, salary] of changes) s.salaries[id] = salary;
+      return;
+    }
+    // Locking in the salaries makes them final, which closes the salary survey; unlocking reopens both.
+    // Every signed-up pilot needs a salary first.
+    case 'lockSalaries': {
+      operator();
+      need(!s.draft && !s.draftFinished, 'Salaries are settled once the draft starts.');
+      const lock = p.final !== 'no';
+      if (lock) {
+        const missing = Object.keys(s.players).map(Number).filter((id) => !Number.isFinite(s.salaries[id])).map((id) => s.players[id]);
+        need(!missing.length, 'Give every pilot a salary before locking them in. Still without one: ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' and ' + (missing.length - 5) + ' more' : '') + '.');
+        s.salariesFinal = true;
+      } else delete s.salariesFinal;
       return;
     }
     case 'importRosters':
@@ -504,6 +519,8 @@ export function apply(s: Season, actor: Actor | null, cmd: string, p: Record<str
       need(!s.draftFinished, 'The draft is complete. Reopen it to carry on.');
       const method = methodOf(s);
       need(p.format || method.draft, 'This season forms its squads without a draft. Change how squads are formed first.');
+      // Salaries are provisional until the operators lock them in, and a draft is picked on final ones
+      need(!rated(s) || s.salariesFinal, 'Lock in salaries before opening the draft.');
       startDraft(s, p.format ?? method.draft!.format, Number(p.budget ?? s.formation.credits ?? 100), p.order ?? method.draft?.order ?? 'snake');
       s.draftAt = null;
       return;

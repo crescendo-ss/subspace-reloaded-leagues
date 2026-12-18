@@ -10,7 +10,7 @@
 
 export const surveyWeight = 0.7;
 export const trimShare = 0.15;
-// A rating is 0 to 10 in steps of a half, like a salary
+// A rating is 0 to 10 in steps of a half; the salary a season sets may be finer, in quarters
 export const ratingSteps = Array.from({ length: 21 }, (_, i) => i / 2);
 
 // How to rate: shown beside the survey, and the same bands as the league's salary rules
@@ -22,11 +22,12 @@ export const rubric: { low: number; high: number; label: string; text: string }[
   { low: 9, high: 10, label: 'Franchise player', text: 'Among the best in the league. Carries a squad and wins fights other pilots lose.' },
 ];
 
-// Pilots rate until the draft starts, when salaries are settled
-export const surveyOpen = (s: { closed?: boolean; champion: string | null; draft: unknown; draftFinished?: boolean; matches: unknown[] }) =>
-  !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
+// Pilots rate while salaries are provisional: until operators lock them in, and never once the draft starts
+export const surveyOpen = (s: { closed?: boolean; champion: string | null; draft: unknown; draftFinished?: boolean; matches: unknown[]; salariesFinal?: boolean }) =>
+  !s.salariesFinal && !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
 
-export const validSalary = (n: number) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 2);
+// A season's salary: 0 or more in steps of a quarter, such as 7.25. The survey itself rates in halves.
+export const validSalary = (n: number) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 4);
 export const roundHalf = (n: number) => Math.round(n * 2) / 2;
 
 // The rating a form field holds: a number on the scale, "unsure" for don't know, or nothing

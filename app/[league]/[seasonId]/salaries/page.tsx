@@ -5,8 +5,9 @@ import { Command, Panel, SignInPrompt, Table } from '@/components/league';
 import { Matchup, PickMeter } from '@/components/matchup';
 import { RatingTuner, type TunerRow } from '@/components/rating-tuner';
 import { RatingGuide } from '@/components/rating-guide';
+import { SalaryLock } from '@/components/salary-lock';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
-import { salaryResults, salarySurvey } from '@/src/service';
+import { salaryResults, salarySurvey, surveyClosed } from '@/src/service';
 import { reloadedProfile } from '@/src/ladder';
 import { maxPicks, minPicks, surveyWeight, trimShare } from '@/src/salary-survey';
 
@@ -59,7 +60,7 @@ export default async function SalarySurvey(props: LeaguePage) {
       ) : !survey.rater ? (
         <p className="notice">Only pilots signed up for {s.name} take the salary survey.</p>
       ) : !survey.open ? (
-        <p className="notice">The salary survey closed when the draft started.</p>
+        <p className="notice">{surveyClosed(s)}</p>
       ) : (
         <>
           <Panel framed title={<>Head-to-heads<small>{survey.picks} {survey.picks === 1 ? 'pick' : 'picks'}</small></>}>
@@ -154,6 +155,7 @@ export default async function SalarySurvey(props: LeaguePage) {
                 fields={Object.fromEntries(results.rows.flatMap((r) => (r.salary === null ? [] : [['pilot-' + r.id, String(r.salary)]])))}
               />
             )}
+            <SalaryLock s={s} />
           </Panel>
           <Panel framed title="Who has answered">
             <ul className="pilot-grid">

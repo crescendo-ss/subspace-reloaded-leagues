@@ -150,14 +150,20 @@ function statRows(m: Match) {
 const stats = (s: Season) =>
   new Map(s.matches.filter((m) => m.result).map((m) => [m.id, JSON.stringify([m.result!.recordedAt, !!m.series, statRows(m)])]));
 
-// A pilot who has started the salary survey is told about each pilot who signs up after they started and
-// whom they have not rated, so they can place the newcomer before the draft. The notice goes once they rate
-// that pilot, if either of them withdraws, or when the draft starts and the survey closes.
+// A signed-up pilot who has not started the salary survey is invited to take it; the invitation goes once
+// they make a pick or submit a salary. A pilot who has started is told about each pilot who signs up after
+// they started and whom they have not rated, so they can place the newcomer before the draft. That notice
+// goes once they rate that pilot, if either of them withdraws, or when the draft starts and the survey closes.
+// Kept apart from the survey:<pilot> notices, whose keys name a pilot
+const surveyInvite = 'survey-invite';
 async function syncSurveyNotices(tx: Query, s: Season) {
   if (!surveyOpen(s)) {
-    await tx("DELETE FROM announcements WHERE season_id=$1 AND event_key LIKE 'survey:%'", [s.id]);
+    await tx("DELETE FROM announcements WHERE season_id=$1 AND (event_key LIKE 'survey:%' OR event_key=$2)", [s.id, surveyInvite]);
     return;
   }
+  await tx('DELETE FROM announcements WHERE season_id=$1 AND event_key=$2 AND NOT player = ANY($3::bigint[])', [
+    s.id, surveyInvite, Object.keys(s.players).map(Number),
+  ]);
   const ids = Object.keys(s.players).map(Number);
   await tx(
     `DELETE FROM announcements WHERE season_id=$1 AND event_key LIKE 'survey:%'
@@ -173,9 +179,27 @@ async function syncSurveyNotices(tx: Query, s: Season) {
       [s.id],
     )
   ).rows.filter((row) => Object.hasOwn(s.players, Number(row.rater)));
+  const draftAt = s.draftAt && Date.parse(s.draftAt) > Date.now() ? s.draftAt : null;
+  const begun = new Set(started.map((row) => Number(row.rater)));
+  const invited = Object.keys(s.players).map(Number).filter((pilot) => !begun.has(pilot));
+  if (invited.length)
+    await tx(
+      `INSERT INTO announcements (id, season_id, event_key, player, content, expires_at)
+       SELECT ids.id, $1, $2, ids.player, $3, $4 FROM unnest($5::text[], $6::bigint[]) AS ids(id, player)
+       ON CONFLICT (season_id, event_key, player) DO NOTHING`,
+      [
+        s.id, surveyInvite,
+        JSON.stringify({
+          title: 'Suggest salaries for ' + s.name,
+          detail: 'Pick between pilots in quick head-to-heads, then check your suggested salaries before the draft.',
+          path: '/salaries',
+          ...(draftAt && { date: draftAt, deadline: 'draft' as const }),
+        }),
+        draftAt, invited.map(() => randomUUID()), invited,
+      ],
+    );
   if (!started.length) return;
   const rated = new Set((await tx('SELECT rater, pilot FROM salary_ratings WHERE season_id=$1', [s.id])).rows.map((row) => row.rater + ':' + row.pilot));
-  const draftAt = s.draftAt && Date.parse(s.draftAt) > Date.now() ? s.draftAt : null;
   for (const row of started) {
     const rater = Number(row.rater), since = (row.since as Date).getTime();
     for (const pilot of ids) {
@@ -541,6 +565,7 @@ export async function openStore(
       return transaction(async (tx) => {
         // An answer, "don't know" included, settles the notice asking for one
         const answered = answers.filter(([, rating]) => rating !== undefined).map(([pilot]) => 'survey:' + pilot);
+        if (answered.length) answered.push(surveyInvite);
         if (answered.length)
           await tx('DELETE FROM announcements WHERE season_id=$1 AND player=$2 AND event_key = ANY($3)', [seasonId, rater, answered]);
         for (const [pilot, rating] of answers) {
@@ -575,6 +600,8 @@ export async function openStore(
          ON CONFLICT(season_id,rater,low,high) DO NOTHING`,
         [seasonId, rater, Math.min(a, b), Math.max(a, b), a, pick],
       );
+      // A first pick has started the survey, so the invitation to take it is done with
+      if (rowCount) await query('DELETE FROM announcements WHERE season_id=$1 AND player=$2 AND event_key=$3', [seasonId, rater, surveyInvite]);
       return rowCount > 0;
     },
     // A test run removes its own schema when it is done.

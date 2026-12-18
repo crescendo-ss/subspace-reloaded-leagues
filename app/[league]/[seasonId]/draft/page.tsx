@@ -8,6 +8,9 @@ import { methodOf } from '@/src/formation';
 import { rated } from '@/src/draft';
 import { DraftBoard } from '@/components/draft-room';
 import { SeasonBreadcrumbs } from '@/components/breadcrumbs';
+import { SurveyPrompt } from '@/components/survey-prompt';
+import { provisionalSalaries, surveyProgress } from '@/src/service';
+import { surveyOpen } from '@/src/salary-survey';
 export const generateMetadata = (props: LeaguePage) =>
   seasonMetadata(props, 'draft', ({ season: s }) => s.draft ? 'Live draft' : s.draftFinished ? 'Draft results' : 'Draft room', ({ season: s }) => {
     const name = seasonName(s);
@@ -18,6 +21,11 @@ export const generateMetadata = (props: LeaguePage) =>
 export default async function DraftPage(props: LeaguePage) {
   const { season: s, actor, demo } = await loadLeaguePage(props, 'draft');
   const captain = s.squads.find((t) => t.captain === actor?.id);
+  // A signed-up pilot gets the salary survey as a card; anyone else, operators included, keeps the plain link
+  const survey = await surveyProgress(actor, s.id);
+  // Until operators lock salaries in, the pool shows provisional ones, marked as not final
+  const provisional = rated(s) ? await provisionalSalaries(s) : null;
+  const earlier = provisional && [...new Set(Object.values(provisional).flatMap((p) => (p.from ? [p.from] : [])))];
   // A finished draft leads with its results; the sign-in and status lines are for a draft still to run
   const complete = !!s.draftFinished && !s.draft && s.squads.length > 0;
   const method = methodOf(s);
@@ -48,9 +56,10 @@ export default async function DraftPage(props: LeaguePage) {
           <p className="draft-date"><strong>Draft starts</strong> <Deadline iso={s.draftAt} expired="Waiting for the draft to open" /></p>
         )}
       </header>
+      {survey && <SurveyPrompt href={s.base + '/salaries'} progress={survey} card />}
       <div className="draft-room-links">
         <Link className="arrow-link" href={s.base + '/mock'}>Try a mock draft <Icon name="arrow" /></Link>
-        {!s.over && !s.draft && !s.draftFinished && !s.matches.length && (
+        {!survey && surveyOpen(s) && (
           <Link className="arrow-link" href={s.base + '/salaries'}>Salary survey <Icon name="arrow" /></Link>
         )}
         {!actor && s.draft && (
@@ -80,7 +89,11 @@ export default async function DraftPage(props: LeaguePage) {
           )}
           {!s.draftFinished && s.squads.length >= 2 && method.draft && (
             <Setting name="Open the live draft" note={method.label + ': ' + method.summary.toLowerCase() + '. ' + rules.join(' ')}>
-              <Command s={s} command="draft" label="Open live draft" weight="primary" />
+              {rated(s) && !s.salariesFinal ? (
+                <p className="muted">Lock in salaries on <Link href={s.base + '/manage'}>Manage season</Link> before opening the draft.</p>
+              ) : (
+                <Command s={s} command="draft" label="Open live draft" weight="primary" />
+              )}
             </Setting>
           )}
           {!s.draftFinished && !method.draft && (
@@ -115,6 +128,15 @@ export default async function DraftPage(props: LeaguePage) {
         </Panel>
       )}
       {s.draft && <LiveRevision season={s.id} revision={s.revision} />}
+      {provisional && (
+        <p className="salary-pending">
+          <b>Salaries aren’t final.</b>{' '}
+          {earlier?.length ? 'Dimmed salaries are from ' + earlier.join(' and ') + '. ' : Object.keys(provisional).length ? 'Dimmed salaries are provisional. ' : ''}
+          {Object.keys(provisional).length < Object.keys(s.players).length && <><span className="pilot-salary provisional unknown">?</span> marks a pilot without one yet. </>}
+          The operators lock salaries in before the draft
+          {surveyOpen(s) ? <>, with help from the <Link href={s.base + '/salaries'}>salary survey</Link>.</> : '.'}
+        </p>
+      )}
       <DraftBoard
         pool={pool}
         draftOrder={s.draftOrder}
@@ -126,6 +148,7 @@ export default async function DraftPage(props: LeaguePage) {
         finished={!!s.draftFinished}
         summary={!complete}
         links={{ squads: s.base + '/squads/', pilots: '/' + s.leagueSlug + '/pilots/' }}
+        provisional={provisional}
       />
       {actor?.operator && !s.matches.length && s.draft && (
         <Disclosure title="Draft administration">

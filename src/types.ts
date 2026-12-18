@@ -175,6 +175,9 @@ export interface Season {
   matcherino?: number | null;
   draft: Draft | null;
   salaries: Record<number, number>;
+  // Operators have locked in the salaries. Until then they are provisional, the draft room shows them as not
+  // final, and signed-up pilots can take the salary survey.
+  salariesFinal?: boolean;
   picks: DraftPick[];
   draftFinished?: boolean;
   // A draft that has ended, kept so an operator can reopen it or take back its last pick

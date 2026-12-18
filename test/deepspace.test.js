@@ -21,8 +21,21 @@ function pool(count = 2) {
   }
   return s;
 }
+test('a draft with salaries opens only once they are locked in', () => {
+  const s = pool();
+  assert.throws(() => apply(s, op, 'draft', { format: 'regular', order: 'linear' }), /Lock in salaries before opening the draft/);
+  apply(s, op, 'lockSalaries', { final: 'yes' });
+  apply(s, op, 'draft', { format: 'regular', order: 'linear' });
+  assert.ok(s.draft);
+  // Without salaries there is nothing to lock
+  const plain = pool();
+  apply(plain, op, 'setFormation', { salaries: 'no' });
+  apply(plain, op, 'draft', { format: 'regular', order: 'linear' });
+  assert.ok(plain.draft);
+});
 test('regular draft shares salary rules with public choices and keeps immutable pick history', () => {
   const s = pool();
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft', { format: 'regular', order: 'linear' });
   for (const [c, p] of [
     [1, 3],
@@ -56,6 +69,7 @@ test('regular draft shares salary rules with public choices and keeps immutable 
 });
 test('snake picks record their turn, and best-available auto-pick takes the highest salary the cap allows', () => {
   const s = pool(3);
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft', { format: 'regular', order: 'snake' });
   const ids = s.squads.map((t) => t.id);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((turn) => turnSquad(s, turn)), [...ids, ...ids.toReversed(), ids[0]]);
@@ -82,11 +96,14 @@ test('salary-order drafts rank the full roster once a round and rebuild later ro
   apply(s, op, 'setFormation', { method: 'salary' });
   assert.equal(s.draftAt, draftAt);
   delete s.salaries[1];
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   assert.throws(() => apply(s, op, 'draft'), /including captains/);
+  delete s.salariesFinal;
   for (const [player, salary] of [[1, 5], [3, 2], [5, 3], [6, 1], [8, 20]]) {
     apply(s, op, 'salary', { player, salary });
   }
   apply(s, op, 'assign', { player: 7, squad: c });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   // Captain 3 is cheapest, but his preassigned pilot makes his squad the most expensive.
   assert.deepEqual(s.draft.roundOrders, [[a, b, c]]);
@@ -115,6 +132,7 @@ test('salary order gives each squad a turn across a round boundary and skips ful
   apply(s, op, 'setFormation', { method: 'salary', squadSize: '4' });
   apply(s, op, 'assign', { player: 8, squad: a });
   apply(s, op, 'assign', { player: 9, squad: b });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   apply(s, actor(1), 'pick', { player: 3 });
   apply(s, actor(2), 'skipTurn');
@@ -164,6 +182,7 @@ test('operators appoint, replace and remove captains from the pilots who enliste
 });
 test('auction settles only after eligible challengers pass or run out of credits; mock has isolated state', async (t) => {
   const s = pool(3);
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft', { format: 'auction', budget: 20 });
   const mock = structuredClone(s);
   // Even a client that still sends an opening amount starts the lot at one credit.
@@ -263,6 +282,7 @@ test('scheduled dates, draft picks and the season start appear as persistent not
   await command(actor(81), 'withdraw');
   assert.deepEqual(await store.unreadAnnouncements(81), []);
 
+  await command(op, 'lockSalaries', { final: 'yes' });
   await command(op, 'draft', { format: 'regular' });
   assert.deepEqual((await store.unreadAnnouncements(3)).map((row) => row.title), ['The draft is live']);
   await command(actor(1), 'pick', { player: 4 });
@@ -341,6 +361,7 @@ test('a season names how its squads are formed, and its draft runs under its own
   const [one, two] = s.squads.map((t) => t.id);
 
   // The draft that opens is the method's: the same order every round
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   assert.deepEqual([s.draft.format, s.draft.order, s.draft.next], ['regular', 'linear', one]);
   assert.throws(() => apply(s, op, 'setFormation', { clock: '20' }), /Finish the live draft first/);
@@ -361,6 +382,7 @@ test('a season names how its squads are formed, and its draft runs under its own
   assert.throws(() => apply(s, actor(1), 'pick', { player: 7 }), /Wait for your squad/);
   apply(s, actor(2), 'pick', { player: 6 });
   assert.deepEqual([s.draft, s.draftFinished, s.squads.map((t) => t.roster.length)], [null, true, [3, 3]]);
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   assert.throws(() => apply(s, op, 'draft'), /Reopen it/);
   // Undoing after the end reopens the draft at that pick; finishing by hand can be reopened too
   apply(s, op, 'undoPick');
@@ -386,6 +408,7 @@ test('an auction holds back a credit for each place still to fill, and a clock s
   apply(s, op, 'addSquad', { player: 1 });
   apply(s, op, 'addSquad', { player: 2 });
   // Without salaries a draft needs none
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   assert.equal(s.draft.format, 'auction');
   apply(s, actor(1), 'nominate', { player: 3 });
@@ -406,6 +429,7 @@ test('squads are dealt at random or by salary, entered by hand, and cleared to s
   const s = season({ name: 'Dealt', method: 'balanced', minPerTeam: 2 });
   for (let id = 1; id <= 9; id++) apply(s, actor(id), 'enlist', { captain: id === 8 || id === 9 ? 'yes' : 'no' });
   for (let id = 1; id <= 9; id++) apply(s, op, 'salary', { player: id, salary: id });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   assert.throws(() => apply(s, op, 'draft'), /without a draft/);
   assert.throws(() => apply(s, op, 'form'), /how many squads/);
   assert.throws(() => apply(s, op, 'form', { squads: '1' }), /2–64 squads/);
@@ -472,6 +496,7 @@ test('an operator prunes the pool in one step, and no one goes unless everyone t
   // The pool is locked while a draft runs
   apply(s, op, 'addSquad', { player: 5 });
   for (const id of [1, 5, 6]) apply(s, op, 'salary', { player: id, salary: 1 });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft');
   assert.throws(() => apply(s, op, 'prune', tick(6)), /locked during the draft/);
 });
@@ -508,8 +533,10 @@ test('an operator sets every pilot’s salary in one step, until the draft start
   // An empty field leaves a pilot as they were, and zero is a salary
   assert.deepEqual([s.salaries[1], s.salaries[2], s.salaries[3]], [12, undefined, 0]);
   // One bad entry and nothing in the form is applied
-  assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-2': '-3' }), /Pilot 2 needs a salary of 0 or more, in steps of a half/);
-  assert.throws(() => apply(s, op, 'salaries', { 'pilot-2': '2.25' }), /in steps of a half/);
+  assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-2': '-3' }), /Pilot 2 needs a salary of 0 or more, in steps of a quarter/);
+  assert.throws(() => apply(s, op, 'salaries', { 'pilot-2': '2.3' }), /in steps of a quarter/);
+  apply(s, op, 'salaries', { 'pilot-2': '2.25' });
+  assert.equal(s.salaries[2], 2.25);
   apply(s, op, 'salaries', { 'pilot-2': '7.5' });
   assert.equal(s.salaries[2], 7.5);
   assert.throws(() => apply(s, op, 'salaries', { 'pilot-1': '5', 'pilot-9': '4' }), /Pilot 9 has not signed up/);
@@ -518,6 +545,7 @@ test('an operator sets every pilot’s salary in one step, until the draft start
   apply(s, op, 'addSquad', { player: 1 });
   apply(s, op, 'addSquad', { player: 2 });
   apply(s, op, 'salaries', { 'pilot-2': '7' });
+  s.salariesFinal = true; // Salaries are locked in before a draft opens
   apply(s, op, 'draft', { format: 'regular', order: 'snake' });
   assert.throws(() => apply(s, op, 'salaries', { 'pilot-3': '9' }), /until the draft starts/);
 });

@@ -471,6 +471,19 @@ button.faceoff-skip:hover:not(:disabled) .thinking-face { transform: rotate(-12d
 .form-footer-text .notice { min-height: 0; }
 .form-footer > button { flex: none; }
 
+/* The way into the salary survey: a line and a button in the league home's banner, a card in the draft room */
+.survey-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); color: var(--ink-soft); }
+.survey-prompt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-4) var(--space-5); border: 1px solid color-mix(in srgb, var(--signal) 45%, var(--line)); border-radius: var(--radius-sm); background: linear-gradient(100deg, var(--signal-deep), var(--deck) 60%); }
+.survey-prompt.done { border-color: var(--line); background: var(--deck); }
+.survey-prompt-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--signal) 18%, transparent); color: var(--signal-bright); }
+.survey-prompt.done .survey-prompt-mark { background: color-mix(in srgb, var(--win) 15%, transparent); color: var(--win); }
+.survey-prompt h2 { margin: 0 0 2px; font: 600 17px/24px var(--font-display); }
+.survey-prompt p { margin: 0; max-width: 46rem; color: var(--ink-soft); font-size: 14px; line-height: 20px; }
+@media (max-width: 640px) {
+  .survey-prompt { grid-template-columns: auto minmax(0, 1fr); padding: var(--space-4); }
+  .survey-prompt > .button { grid-column: 1 / -1; justify-self: start; }
+}
+
 /* Rating guidelines: the 0–10 scale split into its bands, each brighter than the last, with what each means
    in even columns beneath, keyed by shade */
 .guide { margin: 0; }
@@ -1004,6 +1017,12 @@ tr.outside .odds i { opacity: .8; }
 .pilot-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); }
 .pilot-name { overflow: hidden; color: var(--ink); font: 600 15px/20px var(--font-display); letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
 .pilot-salary { color: var(--ink-soft); font: 600 15px/20px var(--font-display); font-variant-numeric: tabular-nums; }
+/* A salary that isn't final: dimmed over a dashed rule, and a question mark where there is none yet */
+.pilot-salary.provisional { color: var(--ink-dim); font-weight: 500; text-decoration: underline dashed var(--line-strong); text-underline-offset: 4px; cursor: help; }
+.pilot-salary.provisional.unknown { color: var(--gold); text-decoration: none; }
+.salary-pending { max-width: 52rem; margin: 0 0 var(--space-4); color: var(--ink-soft); font-size: 14px; line-height: 20px; }
+.salary-pending b { color: var(--ink); font-weight: 600; }
+.salary-pending .pilot-salary { font-size: 14px; line-height: inherit; }
 .pilot-card > :is(button, .form-grid, .pilot-note, .pilot-confirmation) { grid-column: 1 / -1; }
 .pilot-card button { width: 100%; min-height: 28px; padding: 0 var(--space-3); font-size: 13px; }
 .draft-room[data-format="auction"] .pilot-card button { padding-inline: var(--space-1); }
