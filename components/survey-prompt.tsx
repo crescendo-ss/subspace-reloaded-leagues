@@ -6,8 +6,8 @@ export type SurveyProgress = { stage: 'new' | 'started' | 'done'; picks: number;
 // What the button says at each stage: start it, come back to it, or look over what was sent
 const action = { new: 'Take the salary survey', started: 'Finish your salary survey', done: 'Review your salaries' } as const;
 
-// The way into the salary survey for a signed-up pilot. As a button alone it sits in the league home's banner;
-// as a card it leads the draft room, saying what the survey is and how far they have got.
+// The way into the salary survey for a signed-up pilot. As a card it leads the draft room, saying what the
+// survey is and how far they have got; as a button alone it fits anywhere smaller.
 export function SurveyPrompt({ href, progress, card = false }: { href: string; progress: SurveyProgress; card?: boolean }) {
   const button = (
     <Link className={'button ' + (progress.stage === 'done' ? '' : 'primary')} href={href}>

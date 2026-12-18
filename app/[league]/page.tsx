@@ -10,8 +10,6 @@ import { SeasonTimeline } from '@/components/season-timeline';
 import { Deadline } from '@/components/interactive';
 import { Trophy } from '@/components/trophy';
 import { Breadcrumbs } from '@/components/breadcrumbs';
-import { SurveyPrompt } from '@/components/survey-prompt';
-import { surveyProgress } from '@/src/service';
 
 export const generateMetadata = ({ params }: { params: Promise<{ league: string }> }) =>
   leagueMetadata(params, '', ({ league }) => league.name, ({ league, season }) => {
@@ -42,7 +40,6 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
   const base = s.base;
   const preseason = !s.matches.length && !s.over;
   const enlisted = actor && Object.hasOwn(s.players, actor.id);
-  const survey = enlisted ? await surveyProgress(actor, s.id) : null;
   const now = Date.now();
   const upcoming = s.matches.filter(isUpcoming).filter((m) => {
     const attempt = m.attempts.at(-1);
@@ -121,12 +118,6 @@ export default async function LeagueHome({ params }: { params: Promise<{ league:
           )}
           {s.draft ? <Link className="button primary" href={base + '/draft'}>Open draft room</Link>
             : enlisted ? <>
-              {survey && survey.stage !== 'done' && (
-                <p className="survey-cta">
-                  {survey.stage === 'new' ? 'Help set salaries before the draft.' : 'Your salary survey isn’t finished.'}
-                  <SurveyPrompt href={base + '/salaries'} progress={survey} />
-                </p>
-              )}
               <CaptainInterest s={s} pilot={actor!.id} />
               <Link className="arrow-link" href={base}>Season overview</Link>
             </>

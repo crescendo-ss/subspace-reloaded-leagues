@@ -471,8 +471,7 @@ button.faceoff-skip:hover:not(:disabled) .thinking-face { transform: rotate(-12d
 .form-footer-text .notice { min-height: 0; }
 .form-footer > button { flex: none; }
 
-/* The way into the salary survey: a line and a button in the league home's banner, a card in the draft room */
-.survey-cta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); color: var(--ink-soft); }
+/* The way into the salary survey from the draft room */
 .survey-prompt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-4) var(--space-5); border: 1px solid color-mix(in srgb, var(--signal) 45%, var(--line)); border-radius: var(--radius-sm); background: linear-gradient(100deg, var(--signal-deep), var(--deck) 60%); }
 .survey-prompt.done { border-color: var(--line); background: var(--deck); }
 .survey-prompt-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--signal) 18%, transparent); color: var(--signal-bright); }
