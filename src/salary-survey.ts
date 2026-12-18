@@ -22,9 +22,10 @@ export const rubric: { low: number; high: number; label: string; text: string }[
   { low: 9, high: 10, label: 'Franchise player', text: 'Among the best in the league. Carries a squad and wins fights other pilots lose.' },
 ];
 
-// Pilots rate while salaries are provisional: until operators lock them in, and never once the draft starts
-export const surveyOpen = (s: { closed?: boolean; champion: string | null; draft: unknown; draftFinished?: boolean; matches: unknown[]; salariesFinal?: boolean }) =>
-  !s.salariesFinal && !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
+// Pilots rate while salaries are provisional: only in a season whose pilots have salaries, until operators
+// lock them in, and never once the draft starts
+export const surveyOpen = (s: { closed?: boolean; champion: string | null; draft: unknown; draftFinished?: boolean; matches: unknown[]; salariesFinal?: boolean; formation?: { salaries?: boolean } }) =>
+  s.formation?.salaries !== false && !s.salariesFinal && !s.closed && !s.champion && !s.draft && !s.draftFinished && !s.matches.length;
 
 // A season's salary: 0 or more in steps of a quarter, such as 7.25. The survey itself rates in halves.
 export const validSalary = (n: number) => Number.isFinite(n) && n >= 0 && Number.isInteger(n * 4);

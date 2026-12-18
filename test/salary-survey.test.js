@@ -193,4 +193,7 @@ test('operators lock salaries in once every pilot has one, which closes the surv
   assert.equal(surveyOpen(s), true);
   apply(s, op, 'salaries', { 'pilot-1': '8' });
   assert.equal(s.salaries[1], 8);
+  // A season without salaries has no survey
+  apply(s, op, 'setFormation', { salaries: 'no' });
+  assert.equal(surveyOpen(s), false);
 });

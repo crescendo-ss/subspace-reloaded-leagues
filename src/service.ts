@@ -288,9 +288,10 @@ export async function provisionalSalaries(s: { id: string; league?: string; play
   }
   return out;
 }
-// Why the survey is closed: the operators locked in the salaries, or the draft has started
-export const surveyClosed = (s: { salariesFinal?: boolean }) =>
-  s.salariesFinal ? 'Salaries are locked in, so the salary survey is closed.' : 'The salary survey closed when the draft started.';
+// Why the survey is closed: the season has no salaries, the operators locked them in, or the draft has started
+export const surveyClosed = (s: { salariesFinal?: boolean; formation?: { salaries?: boolean } }) =>
+  s.formation?.salaries === false ? 'This season’s pilots don’t have salaries, so there is no salary survey.'
+    : s.salariesFinal ? 'Salaries are locked in, so the salary survey is closed.' : 'The salary survey closed when the draft started.';
 export async function salarySurvey(actor: Actor | null, id: string) {
   const store = await database();
   const s = await store.read(id);
