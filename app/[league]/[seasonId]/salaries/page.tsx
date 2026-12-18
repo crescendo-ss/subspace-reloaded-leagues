@@ -69,8 +69,8 @@ export default async function SalarySurvey(props: LeaguePage) {
                 <Matchup key={survey.next.join('-')} seasonId={s.id} a={pilot(survey.next[0])} b={pilot(survey.next[1])} />
                 <p className="faceoff-note">
                   {survey.picks < minPicks
-                    ? minPicks - survey.picks + ' more ' + (minPicks - survey.picks === 1 ? 'pick' : 'picks') + ' until your suggested salaries appear.'
-                    : <>Your suggested salaries are ready <a href="#your-ratings">below</a>. More head-to-heads refine the quality of the suggestions, up to {maxPicks}.</>}
+                    ? minPicks - survey.picks + ' more ' + (minPicks - survey.picks === 1 ? 'head-to-head' : 'head-to-heads') + ' until your automated suggestions appear.'
+                    : <>Your automated suggestions are ready <a href="#your-ratings">below</a>. More head-to-heads will only refine the quality of the automated suggestions, up to {maxPicks}.</>}
                 </p>
               </>
             ) : (
@@ -95,7 +95,7 @@ export default async function SalarySurvey(props: LeaguePage) {
               {(submitted === 0 || unanswered > 0) && (
                 <p className="muted">
                   {submitted === 0
-                    ? 'Not submitted yet. Each salary starts at your suggestion: change any you disagree with, then submit. Nothing counts until you do.'
+                    ? 'Not submitted yet. Each salary starts at its automated suggestion: change any you disagree with, then submit. Nothing counts until you do.'
                     : unanswered + (unanswered === 1 ? ' pilot has' : ' pilots have') + ' no submitted salary yet, such as a new sign-up.'}
                 </p>
               )}

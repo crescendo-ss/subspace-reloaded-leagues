@@ -147,7 +147,7 @@ export function RatingTuner({ rows, seasonId, revision, label }: { rows: TunerRo
               </select>
               <span className="num tuner-change">
                 {value === '' ? (
-                  <span className="muted">No rating</span>
+                  <span className="muted">Not set</span>
                 ) : value === 'unsure' ? (
                   <span className="muted">Don’t know</span>
                 ) : d === null ? (
